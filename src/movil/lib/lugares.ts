@@ -26,51 +26,55 @@ export interface Punto {
 export const tieneCoordenadas = (punto: Punto): punto is Punto & { lat: number; lng: number } =>
   typeof punto.lat === 'number' && typeof punto.lng === 'number';
 
+const normalizarCiudad = (nombre: string | null | undefined) =>
+  (nombre ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
 /**
- * Orden de las locaciones según el cronograma: primero las escenas del llamado
- * (`escenas.orden`), después las que solo aparecen en el PDR y al final las que
- * quedaron sin escena. La productora siempre va primero.
+ * La dirección de la productora solo se muestra en Santa Cruz. Sin ciudad
+ * cargada se oculta. Se acepta "Santa Cruz" y "Santa Cruz de la Sierra".
+ */
+export const esSantaCruz = (ciudad: string | null | undefined) =>
+  normalizarCiudad(ciudad).startsWith('santa cruz');
+
+/**
+ * Puntos del día en orden de escenas. Las locaciones salen únicamente de
+ * `escenas` del llamado (no del PDR). La productora va primero y solo se
+ * incluye si el llamado es en Santa Cruz.
  */
 export function buildPuntos(data: LlamadoData): Punto[] {
-  const proyecto = data.llamado.proyectos;
+  const puntos: Punto[] = [];
 
-  const productora: Punto = {
-    key: 'productora',
-    tipo: 'productora',
-    numero: 0,
-    titulo: proyecto?.productora?.trim() || 'Productora',
-    direccion: proyecto?.direccion_productora?.trim() || null,
-    lat: proyecto?.lat ?? null,
-    lng: proyecto?.lng ?? null,
-    url: proyecto?.map_productora ?? null,
-    hospital: null,
-    usos: [],
-    primeraHora: normalizarHora(data.llamado.llamado_hora),
-  };
-
-  const locaciones = new Map<number, Locacion>();
-  for (const escena of data.escenas) {
-    if (escena.locacion_id && escena.locaciones) locaciones.set(escena.locacion_id, escena.locaciones);
+  if (esSantaCruz(data.llamado.ciudades?.nombre)) {
+    const proyecto = data.llamado.proyectos;
+    puntos.push({
+      key: 'productora',
+      tipo: 'productora',
+      numero: 0,
+      titulo: proyecto?.productora?.trim() || 'Productora',
+      direccion: proyecto?.direccion_productora?.trim() || null,
+      lat: proyecto?.lat ?? null,
+      lng: proyecto?.lng ?? null,
+      url: proyecto?.map_productora ?? null,
+      hospital: null,
+      usos: [],
+      primeraHora: normalizarHora(data.llamado.llamado_hora),
+    });
   }
-  for (const fila of data.pdr) {
-    const shot = fila.shotlist;
-    if (shot?.locacion_id && shot.locaciones) locaciones.set(shot.locacion_id, shot.locaciones);
-  }
-
-  const orden: number[] = [];
-  const agregar = (id: number | null | undefined) => {
-    if (typeof id === 'number' && locaciones.has(id) && !orden.includes(id)) orden.push(id);
-  };
 
   const escenasOrdenadas = [...data.escenas].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
-  for (const escena of escenasOrdenadas) agregar(escena.locacion_id);
 
-  const pdrOrdenado = [...data.pdr].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
-  for (const fila of pdrOrdenado) agregar(fila.shotlist?.locacion_id ?? null);
-
-  for (const id of locaciones.keys()) agregar(id);
-
-  const puntos: Punto[] = [productora];
+  const locaciones = new Map<number, Locacion>();
+  const orden: number[] = [];
+  for (const escena of escenasOrdenadas) {
+    const id = escena.locacion_id;
+    if (typeof id !== 'number' || !escena.locaciones || locaciones.has(id)) continue;
+    locaciones.set(id, escena.locaciones);
+    orden.push(id);
+  }
 
   orden.forEach((id, indice) => {
     const locacion = locaciones.get(id)!;

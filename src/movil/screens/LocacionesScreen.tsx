@@ -98,6 +98,8 @@ export default function LocacionesScreen({ data }: { data: LlamadoData }) {
   // Al elegir un punto la lista se achica para dejar más mapa.
   const alturaMapa = !listaVisible ? '100%' : seleccionado ? '62%' : '42%';
 
+  const cantidadLocaciones = puntos.filter((punto) => punto.tipo === 'locacion').length;
+
   return (
     <div
       className="flex flex-col overflow-hidden"
@@ -154,7 +156,7 @@ export default function LocacionesScreen({ data }: { data: LlamadoData }) {
         <div className="flex min-h-0 flex-1 flex-col border-t border-hairline bg-canvas">
           <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-content-muted">
-              Ruta del día · {puntos.length - 1} {puntos.length - 1 === 1 ? 'locación' : 'locaciones'}
+              Ruta del día · {cantidadLocaciones} {cantidadLocaciones === 1 ? 'locación' : 'locaciones'}
             </p>
             <span className="text-[10px] text-content-subtle">en orden de escenas</span>
           </div>
@@ -167,15 +169,21 @@ export default function LocacionesScreen({ data }: { data: LlamadoData }) {
           )}
 
           <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
-            {puntos.map((punto) => (
-              <li key={punto.key} className="mb-2">
-                <FilaPunto
-                  punto={punto}
-                  activo={punto.key === seleccionadoKey}
-                  onSeleccionar={() => seleccionar(punto)}
-                />
+            {puntos.length === 0 ? (
+              <li className="rounded-xl border border-dashed border-hairline px-3 py-6 text-center text-[11px] leading-relaxed text-content-muted">
+                Este llamado no tiene locaciones enlazadas en sus escenas.
               </li>
-            ))}
+            ) : (
+              puntos.map((punto) => (
+                <li key={punto.key} className="mb-2">
+                  <FilaPunto
+                    punto={punto}
+                    activo={punto.key === seleccionadoKey}
+                    onSeleccionar={() => seleccionar(punto)}
+                  />
+                </li>
+              ))
+            )}
           </ul>
         </div>
       )}

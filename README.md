@@ -351,9 +351,14 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
       ilegible, cierre en el futuro, orden duplicado…) se avisan bajo el banner.
     - Las horas se calculan en la zona del rodaje (`proyectos.zona_horaria`; si falta, la del
       dispositivo) y el desvío se mide contra el **fin planificado** de la toma activa.
-- **Locaciones**: mapa Leaflet + OpenStreetMap con los puntos del día (la productora marcada
-  como `P` y las locaciones numeradas en orden de escenas) y lista con dirección, hora y centro
-  médico cercano. Foto del comportamiento:
+- **Locaciones**: mapa Leaflet + OpenStreetMap con los puntos del día y lista con dirección,
+  hora y centro médico cercano. Foto del comportamiento:
+  - **Qué locaciones aparecen**: solo las enlazadas al llamado en la tabla `escenas`
+    (`escenas.locacion_id`), sin repetir y numeradas en orden de escenas. Una locación que solo
+    figura en el PDR (`shotlist.locacion_id`) no se incluye en esta sección.
+  - **Productora**: la `P` va primero solo si la ciudad del llamado es Santa Cruz (se acepta
+    «Santa Cruz» y «Santa Cruz de la Sierra», sin distinguir mayúsculas ni acentos). Fuera de
+    Santa Cruz —o sin ciudad cargada— la productora no aparece y su dirección no se muestra.
   - **Ruta**: solo desde el GPS del dispositivo, sin origen alternativo y sin botón para pedir
     la ubicación: se usa si el permiso ya estaba concedido. Sin ubicación se muestra el punto
     solo, el mapa hace zoom a su zona y no se dibuja ninguna ruta.
@@ -410,8 +415,11 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
     viendo.
   - **Datos**: la lista del proyecto se pide ligera (`panel_count` es columna generada) y las
     viñetas completas solo del storyboard abierto. Con varios storyboards aparece un selector
-    en la barra superior. Todo se guarda en caché (`llamadoapp:movil:storyboards:v1:<proyecto>`)
-    y, sin conexión, se muestra la copia guardada con su aviso.
+    en la barra superior, ordenado por fecha de creación (el más antiguo primero); al abrir la
+    sección sin una selección previa se muestra el **primer storyboard creado**, y si el
+    dispositivo ya tenía uno abierto se respeta esa elección. Todo se guarda en caché
+    (`llamadoapp:movil:storyboards:v1:<proyecto>`) y, sin conexión, se muestra la copia
+    guardada con su aviso.
   - Estados propios: cargando, «sin storyboard» y «este storyboard no tiene viñetas»
     (cuando la fila existe pero `panels` está vacío).
 

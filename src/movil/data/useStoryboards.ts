@@ -122,7 +122,8 @@ export function useStoryboards(proyectoId: number | null) {
           .from('storyboards')
           .select('id, name, panel_count, updated_at')
           .eq('proyecto_id', proyectoId)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true });
 
         if (!esVigente()) return;
         if (fallo) throw new Error(fallo.message);
