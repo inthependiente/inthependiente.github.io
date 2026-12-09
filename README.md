@@ -135,8 +135,8 @@ habilitar la acción.
 
 - **Se borra**: `proyectos`, `llamados`, `locaciones`, `escenas`, `shotlist`, `pdr`, `talento`,
   `crew_llamado`, `crew_invitaciones` (invitaciones) y `llamado_respuestas` (confirmaciones).
-  Los IDs de esas tablas se reinician en 1 (`alter column id restart with 1`), que es lo que en
-  la práctica equivale a volver al primer registro.
+  Los IDs vuelven a empezar en 1; el reinicio detecta las secuencias asociadas, tanto para
+  columnas `serial` como `identity`.
 - **Se conserva**: `hospitales` (Centros médicos), `crew`, `cliente_agencia`, `ciudades`
   (catálogo de apoyo, igual que Centros médicos) y `storyboards`.
 - **Cliente / Agencia no se borra**, pero se le pone `llamado_id = null`: la FK no es
@@ -146,10 +146,11 @@ habilitar la acción.
   los proyectos arrastraría los storyboards. La función **aborta** si existe alguno y pide
   borrarlos desde su propio botón; en ese caso no se borra nada.
 - Todo pasa por la RPC `public.admin_limpieza_general()`
-  (`supabase/migrations/20261110220000_admin_limpieza_general.sql`), `security definer`,
-  ejecutable solo por `authenticated` y `service_role` (`anon` no la puede llamar). Al terminar
-  devuelve el conteo por tabla, y el panel limpia los contextos de proyecto/llamado activos y
-  recarga los contadores.
+  (`supabase/migrations/20261110220000_admin_limpieza_general.sql`, actualizada en
+  `supabase/migrations/20261209195900_admin_limpieza_general_safeupdate.sql`), `security definer`,
+  ejecutable solo por `authenticated` y `service_role` (`anon` no la puede llamar). Cada borrado
+  incluye `where true` para cumplir con `pg-safeupdate`. Al terminar devuelve el conteo por tabla,
+  y el panel limpia los contextos de proyecto/llamado activos y recarga los contadores.
 
 ### Filtros de las sub-tablas (admin)
 
