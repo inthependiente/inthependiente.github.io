@@ -1847,7 +1847,21 @@ export default function TableEditor({
                               </span>
                             )}
                             {row.color_campana && (
-                              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-sm border border-hairline bg-surface" style={{ borderLeftColor: row.color_campana, borderLeftWidth: "4px" }}>
+                              <span
+                                className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-sm border border-hairline bg-surface"
+                                style={{
+                                  borderLeftColor: row.color_campana,
+                                  borderLeftWidth: "4px",
+                                  ...(row.color_campana_blanco
+                                    ? { backgroundColor: "#ffffff", color: row.color_campana }
+                                    : null),
+                                }}
+                                title={
+                                  row.color_campana_blanco
+                                    ? "Fondo blanco: el color de campaña se usa en la tipografía"
+                                    : undefined
+                                }
+                              >
                                 Campaña: <code className="font-mono">{row.color_campana}</code>
                               </span>
                             )}

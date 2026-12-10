@@ -1139,7 +1139,17 @@ async function loadLlamado() {
   if (p.logo_productora) { const e=document.getElementById('hdr-logo-prod');     if(e) e.src=p.logo_productora; }
   if (p.cliente)         { const e=document.getElementById('hdr-logo-cliente');  if(e) e.src=p.cliente; }
   if (p.color_cliente)   { const e=document.getElementById('hdr-bg-cliente');    if(e) e.style.backgroundColor=p.color_cliente; }
-  if (p.color_campana)   { const e=document.getElementById('hdr-bg-campana');    if(e) e.style.backgroundColor=p.color_campana; }
+  if (p.color_campana) {
+    // Toggle "Blanco": fondo blanco y el color de campaña pasa a la tipografía.
+    const bg = document.getElementById('hdr-bg-campana');
+    const texto = document.getElementById('hdr-campana');
+    if (bg) {
+      bg.style.backgroundColor = p.color_campana_blanco ? '#ffffff' : p.color_campana;
+      bg.style.borderTop = p.color_campana_blanco ? '1px solid #d4d4d4' : '';
+      bg.style.borderBottom = p.color_campana_blanco ? '1px solid #d4d4d4' : '';
+    }
+    if (texto) texto.style.color = p.color_campana_blanco ? p.color_campana : '#ffffff';
+  }
 
   // Set city name in header if available
   const city_name = c?.Nombre || c?.nombre || 'Santiago';

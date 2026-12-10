@@ -8,6 +8,8 @@ export interface Proyectos {
   cliente: string;
   color_cliente?: string;
   color_campana?: string;
+  /** Fondo blanco: el color de campaña se usa en la tipografía. */
+  color_campana_blanco?: boolean;
   creado_en?: string;
 }
 

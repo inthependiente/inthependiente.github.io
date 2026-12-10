@@ -25,7 +25,7 @@ import { useClima } from '../data/useClima';
 import type { Clima } from '../lib/weather';
 import type { CrewLlamado, Llamado, LlamadoData } from '../types';
 import { agregarACalendario, construirEvento, downloadIcs } from '../lib/calendar';
-import { colorSeguro, inkSobre } from '../lib/color';
+import { colorSeguro, estiloBloqueCampana } from '../lib/color';
 import { formatFechaHoraDeIso, formatFechaLarga, iniciales, normalizarHora, slug } from '../lib/format';
 import { horaCliente, horaPersonalizada } from '../lib/personalizado';
 import { useOnline } from '../lib/online';
@@ -220,8 +220,7 @@ export default function LlamadoScreen({
 function CabeceraLlamado({ llamado }: { llamado: Llamado }) {
   const proyecto = llamado.proyectos;
   const fondoCliente = colorSeguro(proyecto?.color_cliente);
-  const fondoCampana = colorSeguro(proyecto?.color_campana) ?? 'var(--subtle)';
-  const tintaCampana = inkSobre(proyecto?.color_campana);
+  const estiloCampana = estiloBloqueCampana(proyecto?.color_campana, proyecto?.color_campana_blanco);
 
   return (
     <header className="overflow-hidden rounded-xl border border-hairline bg-surface">
@@ -234,7 +233,10 @@ function CabeceraLlamado({ llamado }: { llamado: Llamado }) {
       </div>
 
       {proyecto?.campana && (
-        <div className="px-4 py-3" style={{ backgroundColor: fondoCampana, color: tintaCampana }}>
+        <div
+          className={`px-4 py-3 ${proyecto?.color_campana_blanco ? 'border-y border-hairline' : ''}`}
+          style={estiloCampana}
+        >
           <h1 className="text-[16px] font-semibold leading-tight">{proyecto.campana}</h1>
           {llamado.d_o_d && (
             <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] opacity-85">

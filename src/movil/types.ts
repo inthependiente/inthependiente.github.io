@@ -15,6 +15,8 @@ export interface Proyecto {
   cliente: string | null;
   color_cliente: string | null;
   color_campana: string | null;
+  /** Fondo blanco: el color de campaña se usa en la tipografía. */
+  color_campana_blanco?: boolean | null;
   lat: number | null;
   lng: number | null;
   /** Zona IANA del rodaje; si falta se usa la del dispositivo. */

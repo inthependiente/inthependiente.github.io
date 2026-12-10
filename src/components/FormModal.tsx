@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import { DbTable } from "../types";
+import { estiloBloqueCampana } from "../lib/brandColor";
 import { X, Upload, Loader2, Image as ImageIcon, Link as LinkIcon, Trash } from "lucide-react";
 
 interface FormModalProps {
@@ -123,6 +124,15 @@ export default function FormModal({
     setFormValues((prev: any) => ({
       ...prev,
       [name]: parsedValue,
+    }));
+  };
+
+  // Color Campaña: fondo blanco con el color de campaña en la tipografía.
+  const campanaBlanco = !!formValues.color_campana_blanco;
+  const toggleCampanaBlanco = () => {
+    setFormValues((prev: any) => ({
+      ...prev,
+      color_campana_blanco: !prev.color_campana_blanco,
     }));
   };
 
@@ -628,6 +638,36 @@ export default function FormModal({
                       placeholder="#HEX"
                     />
                   </div>
+                  <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-hairline px-3 py-2">
+                    <span className="text-xs font-semibold text-content-muted uppercase">Blanco</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={campanaBlanco}
+                      aria-label="Usar fondo blanco y el color de campaña en la tipografía"
+                      onClick={toggleCampanaBlanco}
+                      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        campanaBlanco ? "bg-brand" : "bg-hairline-strong"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                          campanaBlanco ? "left-[18px]" : "left-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div
+                    className="mt-2 truncate rounded-lg border border-hairline px-3 py-2 text-sm font-semibold uppercase tracking-wide"
+                    style={estiloBloqueCampana(formValues.color_campana, campanaBlanco)}
+                  >
+                    {formValues.campana || "Vista previa campaña"}
+                  </div>
+                  <p className="mt-1 text-[11px] text-content-subtle">
+                    {campanaBlanco
+                      ? "Fondo blanco con el color de campaña en la tipografía."
+                      : "Fondo con el color de campaña y tipografía en blanco."}
+                  </p>
                 </div>
               </>
             )}
