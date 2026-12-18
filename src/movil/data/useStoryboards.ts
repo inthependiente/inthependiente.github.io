@@ -29,12 +29,19 @@ interface StoryboardCompleto extends StoryboardResumen {
 interface CachePayload {
   guardadoEn: number;
   proyectoId: number;
+  identidad: string;
   lista: StoryboardResumen[];
   /** Solo se guarda el storyboard abierto: el resto se pide al cambiar. */
   detalle: StoryboardCompleto | null;
 }
 
-const cacheKey = (proyectoId: number) => `llamadoapp:movil:storyboards:v1:${proyectoId}`;
+/**
+ * La caché se indexa por la identidad pública del proyecto, no por su id
+ * numérico (la Limpieza General lo reinicia). La versión v2 no lee las claves v1.
+ */
+const cacheKey = (identidad: string) => `llamadoapp:movil:storyboards:v2:${identidad}`;
+
+const hayRed = () => (typeof navigator === 'undefined' ? true : navigator.onLine);
 
 /**
  * Storyboards del proyecto del llamado, con caché local.
@@ -43,19 +50,15 @@ const cacheKey = (proyectoId: number) => `llamadoapp:movil:storyboards:v1:${proy
  * completas solo del storyboard elegido: un proyecto puede tener varios y sus
  * JSONB son grandes.
  */
-export function useStoryboards(proyectoId: number | null) {
-  const key = useMemo(() => cacheKey(proyectoId ?? 0), [proyectoId]);
-  const [cacheInicial] = useState(() => readJson<CachePayload>(key));
+export function useStoryboards(proyectoId: number | null, proyectoIdentidad: string | null) {
+  const identidad = proyectoIdentidad ?? null;
+  const key = useMemo(() => (identidad ? cacheKey(identidad) : null), [identidad]);
 
-  const [lista, setLista] = useState<StoryboardResumen[]>(() =>
-    cacheInicial?.proyectoId === proyectoId ? (cacheInicial?.lista ?? []) : [],
-  );
-  const [detalle, setDetalle] = useState<StoryboardCompleto | null>(() =>
-    cacheInicial?.proyectoId === proyectoId ? (cacheInicial?.detalle ?? null) : null,
-  );
-  const [seleccionadoId, setSeleccionadoId] = useState<number | null>(detalle?.id ?? null);
-  const [guardadoEn, setGuardadoEn] = useState<number | null>(cacheInicial?.guardadoEn ?? null);
-  const [cargandoLista, setCargandoLista] = useState(!cacheInicial?.lista);
+  const [lista, setLista] = useState<StoryboardResumen[]>([]);
+  const [detalle, setDetalle] = useState<StoryboardCompleto | null>(null);
+  const [seleccionadoId, setSeleccionadoId] = useState<number | null>(null);
+  const [guardadoEn, setGuardadoEn] = useState<number | null>(null);
+  const [cargandoLista, setCargandoLista] = useState(true);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,17 +67,36 @@ export function useStoryboards(proyectoId: number | null) {
 
   const guardarCache = useCallback(
     (nuevaLista: StoryboardResumen[], nuevoDetalle: StoryboardCompleto | null) => {
-      if (proyectoId == null) return;
+      if (proyectoId == null || !identidad || !key) return;
       const ahora = Date.now();
       setGuardadoEn(ahora);
       writeJson(key, {
         guardadoEn: ahora,
         proyectoId,
+        identidad,
         lista: nuevaLista,
         detalle: nuevoDetalle,
       } satisfies CachePayload);
     },
-    [key, proyectoId],
+    [key, proyectoId, identidad],
+  );
+
+  const leerCache = useCallback((): CachePayload | null => {
+    if (!key || !identidad) return null;
+    const cache = readJson<CachePayload>(key);
+    if (!cache || cache.identidad !== identidad || cache.proyectoId !== proyectoId) return null;
+    return cache;
+  }, [key, identidad, proyectoId]);
+
+  const mostrarRespaldo = useCallback(
+    (cache: CachePayload | null, mensaje: string | null) => {
+      setLista(cache?.lista ?? []);
+      setDetalle(cache?.detalle ?? null);
+      setSeleccionadoId(cache?.detalle?.id ?? null);
+      setGuardadoEn(cache?.guardadoEn ?? null);
+      setError(cache ? mensaje : (mensaje ?? 'No pudimos cargar el storyboard.'));
+    },
+    [],
   );
 
   const cargarDetalle = useCallback(
@@ -102,7 +124,7 @@ export function useStoryboards(proyectoId: number | null) {
   /** Carga la lista y, si hay storyboards, el detalle del seleccionado. */
   const cargar = useCallback(
     async (silencioso = false) => {
-      if (proyectoId == null) {
+      if (proyectoId == null || !identidad) {
         setLista([]);
         setDetalle(null);
         setSeleccionadoId(null);
@@ -116,6 +138,12 @@ export function useStoryboards(proyectoId: number | null) {
 
       if (!silencioso) setCargandoLista(true);
       setError(null);
+
+      if (!hayRed()) {
+        mostrarRespaldo(leerCache(), null);
+        setCargandoLista(false);
+        return;
+      }
 
       try {
         const { data, error: fallo } = await supabase
@@ -142,9 +170,15 @@ export function useStoryboards(proyectoId: number | null) {
         setLista(nuevaLista);
         setSeleccionadoId(vigenteId);
         setDetalle(nuevoDetalle);
+        setError(null);
         guardarCache(nuevaLista, nuevoDetalle);
       } catch (e) {
-        if (esVigente()) setError((e as Error).message || 'No pudimos cargar el storyboard.');
+        if (esVigente()) {
+          const mensaje = (e as Error).message || 'No pudimos cargar el storyboard.';
+          const cache = leerCache();
+          if (cache) mostrarRespaldo(cache, mensaje);
+          else setError(mensaje);
+        }
       } finally {
         if (esVigente()) {
           setCargandoLista(false);
@@ -152,7 +186,7 @@ export function useStoryboards(proyectoId: number | null) {
         }
       }
     },
-    [cargarDetalle, guardarCache, proyectoId, seleccionadoId],
+    [cargarDetalle, guardarCache, proyectoId, identidad, seleccionadoId, leerCache, mostrarRespaldo],
   );
 
   /** Cambia de storyboard cuando el proyecto tiene varios. */
@@ -182,19 +216,22 @@ export function useStoryboards(proyectoId: number | null) {
     [cargarDetalle, detalle, guardarCache, lista, seleccionadoId],
   );
 
-  // Al cambiar de llamado (otro proyecto) se recarga desde cero.
-  const proyectoRef = useRef(proyectoId);
+  // Al cambiar de llamado (otro proyecto u otra identidad) se recarga desde cero.
+  const proyectoRef = useRef(`${proyectoId ?? ''}:${identidad ?? ''}`);
   useEffect(() => {
-    if (proyectoRef.current === proyectoId) return;
-    proyectoRef.current = proyectoId;
+    const actual = `${proyectoId ?? ''}:${identidad ?? ''}`;
+    if (proyectoRef.current === actual) return;
+    proyectoRef.current = actual;
+    setLista([]);
     setDetalle(null);
     setSeleccionadoId(null);
+    setGuardadoEn(null);
     void cargar();
-  }, [cargar, proyectoId]);
+  }, [cargar, proyectoId, identidad]);
 
   // Solo al montar: las recargas posteriores pasan por `recargar` o `seleccionar`.
   useEffect(() => {
-    void cargar(Boolean(cacheInicial?.lista));
+    void cargar(false);
   }, []);
 
   const recargar = useCallback(() => void cargar(true), [cargar]);

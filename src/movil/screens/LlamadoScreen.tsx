@@ -36,6 +36,8 @@ interface Props {
   /** Link de cliente: información general, sin confirmación. */
   esCliente?: boolean;
   guardadoEn: number | null;
+  /** Los datos vienen del servidor en esta sesión, no del respaldo sin conexión. */
+  datosFrescos: boolean;
   error: string | null;
   recargar: () => void;
 }
@@ -51,6 +53,7 @@ export default function LlamadoScreen({
   acceso,
   esCliente = false,
   guardadoEn,
+  datosFrescos,
   error,
   recargar,
 }: Props) {
@@ -102,7 +105,9 @@ export default function LlamadoScreen({
   };
 
   const descargarIcs = () => {
-    if (!evento) return;
+    if (!evento || !datosFrescos) return;
+    // El UID conserva la ranura `llamado-<id>` que el calendario ya conoce;
+    // SEQUENCE (llamado.revision) hace que reemplace el evento anterior.
     downloadIcs(evento, `llamado-${llamado.id}@llamadoapp`, nombreArchivo(llamado));
     setAvisoCalendario({
       texto: 'Descargamos el archivo .ics: ábrelo para añadirlo a tu calendario.',
@@ -111,7 +116,7 @@ export default function LlamadoScreen({
   };
 
   const irAlCalendario = () => {
-    if (!evento) return;
+    if (!evento || !datosFrescos) return;
     const { destino, navegador } = agregarACalendario(
       evento,
       `llamado-${llamado.id}@llamadoapp`,
@@ -194,7 +199,7 @@ export default function LlamadoScreen({
                 persona={confirmacion.persona}
                 error={confirmacion.error}
                 online={online}
-                calendarioDisponible={Boolean(evento)}
+                calendarioDisponible={Boolean(evento) && datosFrescos}
                 avisoCalendario={avisoCalendario}
                 onDescargarIcs={descargarIcs}
                 onPrincipal={accionPrincipal}
@@ -503,6 +508,11 @@ function BarraConfirmacion({
           className="btn btn-primary btn-lg btn-block h-11"
           onClick={onPrincipal}
           disabled={!calendarioDisponible}
+          title={
+            calendarioDisponible
+              ? undefined
+              : 'Necesitamos conexión para actualizar el llamado antes de añadirlo al calendario.'
+          }
         >
           <CalendarPlus className="h-4 w-4" />
           Añadir a calendario

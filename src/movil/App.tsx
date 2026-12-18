@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import TabBar from './components/TabBar';
 import {
   ErrorScreen,
@@ -25,13 +26,21 @@ export default function App() {
   // código identifica a la vez a la persona y el llamado.
   const acceso = useAcceso({
     llamadoIdUrl: params.llamadoId,
+    identidadUrl: params.identidad,
     token: params.token,
     codigo: params.codigo,
   });
 
-  const { data, guardadoEn, cargando, error, noEncontrado, recargar } = useLlamadoData(
-    acceso.llamadoId ?? Number.NaN,
+  const { data, guardadoEn, fresco, cargando, error, noEncontrado, recargar } = useLlamadoData(
+    acceso.identidad,
   );
+
+  // El id numérico real sale del llamado cargado por identidad; se sincroniza
+  // para la confirmación por nombre de los links generales.
+  const { vincularLlamado } = acceso;
+  useEffect(() => {
+    if (data?.llamado.id) vincularLlamado(data.llamado.id);
+  }, [data?.llamado.id, vincularLlamado]);
 
   const contenido = () => {
     if (acceso.resolviendo) return <LoadingScreen />;
@@ -39,8 +48,8 @@ export default function App() {
     if (acceso.errorResolucion) {
       return <ErrorScreen mensaje={acceso.errorResolucion} onRetry={acceso.reintentarResolucion} />;
     }
-    if (!Number.isFinite(acceso.llamadoId as number)) return <MissingLinkScreen />;
-    if (noEncontrado) return <NotFoundScreen />;
+    if (noEncontrado || acceso.noEncontrado) return <NotFoundScreen />;
+    if (!acceso.identidad) return <MissingLinkScreen />;
     if (cargando && !data) return <LoadingScreen />;
     if (!data) return <ErrorScreen mensaje={error} onRetry={recargar} />;
 
@@ -51,6 +60,7 @@ export default function App() {
           acceso={acceso}
           esCliente={params.cliente}
           guardadoEn={guardadoEn}
+          datosFrescos={fresco}
           error={error}
           recargar={recargar}
         />

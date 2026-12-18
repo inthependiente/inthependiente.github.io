@@ -1,5 +1,6 @@
 export interface Proyectos {
   id?: number;
+  identidad?: string;
   campana: string;
   productora: string;
   logo_productora?: string;
@@ -15,6 +16,8 @@ export interface Proyectos {
 
 export interface Llamados {
   id?: number;
+  identidad?: string;
+  revision?: number;
   proyecto_id: number;
   d_o_d?: string;
   fecha: string;

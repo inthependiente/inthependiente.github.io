@@ -177,7 +177,11 @@ export default function App() {
     const llamado = lookups.llamados.find((l) => Number(l.id) === Number(selectedLlamadoId));
     if (!llamado) return null;
     const proyecto = lookups.proyectos.find((p) => Number(p.id) === Number(llamado.proyecto_id));
-    return { campana: proyecto?.campana ?? null, fecha: llamado.fecha ?? null };
+    return {
+      campana: proyecto?.campana ?? null,
+      fecha: llamado.fecha ?? null,
+      identidad: (llamado as { identidad?: string | null }).identidad ?? null,
+    };
   })();
 
   // Toast auto-clearing timer
@@ -324,7 +328,7 @@ export default function App() {
     // 5. Llamados (combines with decorated project campana names)
     let decoratedCalls: any[] = [];
     try {
-      const { data: calls, error } = await supabase.from("llamados").select("id, fecha, d_o_d, proyecto_id").order("fecha", { ascending: false });
+      const { data: calls, error } = await supabase.from("llamados").select("id, fecha, d_o_d, proyecto_id, identidad").order("fecha", { ascending: false });
       if (error) {
         console.error("Error fetching llamados database lookup:", error);
       } else if (calls) {
@@ -784,6 +788,7 @@ export default function App() {
             etiquetaLlamado={etiquetaLlamadoActivo}
             campana={llamadoActivo?.campana ?? null}
             fecha={llamadoActivo?.fecha ?? null}
+            identidad={llamadoActivo?.identidad ?? null}
             onNotify={notify}
           />
         ) : isTableLoading && tableData.length === 0 ? (

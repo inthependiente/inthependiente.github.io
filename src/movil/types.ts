@@ -7,6 +7,8 @@ export interface Ciudad {
 
 export interface Proyecto {
   id: number;
+  /** Código público único que no se reinicia con la Limpieza General. */
+  identidad?: string | null;
   campana: string | null;
   productora: string | null;
   logo_productora: string | null;
@@ -25,6 +27,10 @@ export interface Proyecto {
 
 export interface Llamado {
   id: number;
+  /** Código público único que no se reinicia con la Limpieza General. */
+  identidad?: string | null;
+  /** Revisión global creciente del evento de calendario (SEQUENCE del .ics). */
+  revision?: number | null;
   proyecto_id: number;
   d_o_d: string | null;
   fecha: string | null;

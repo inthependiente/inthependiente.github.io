@@ -11,6 +11,8 @@ export interface CalendarEvent {
   description?: string;
   start: Date;
   end: Date;
+  /** Revisión del evento (SEQUENCE). Debe crecer para que el calendario reemplace el anterior. */
+  sequence: number;
 }
 
 /** Arma el evento del día: hora de llamado → cierre del Plan de Rodaje. */
@@ -39,7 +41,7 @@ export function construirEvento(data: LlamadoData): CalendarEvent | null {
     llamado.almuerzo ? `Almuerzo: ${normalizarHora(llamado.almuerzo)}` : null,
     llamado.cena ? `Cena: ${normalizarHora(llamado.cena)}` : null,
     llamado.notas ? `Notas: ${llamado.notas}` : null,
-    `Llamado completo: ${publicLink(llamado.id)}`,
+    `Llamado completo: ${publicLink(llamado.id, llamado.identidad)}`,
   ].filter(Boolean) as string[];
 
   return {
@@ -48,6 +50,7 @@ export function construirEvento(data: LlamadoData): CalendarEvent | null {
     description: detalles.join('\n'),
     start: inicio,
     end: fin,
+    sequence: Math.max(0, Math.trunc(Number(llamado.revision ?? 0)) || 0),
   };
 }
 
@@ -101,6 +104,7 @@ export function buildIcs(evento: CalendarEvent, uid: string): string {
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${fechaUtc(new Date())}`,
+    `SEQUENCE:${Math.max(0, Math.trunc(Number(evento.sequence ?? 0)) || 0)}`,
     `DTSTART:${fechaLocal(evento.start)}`,
     `DTEND:${fechaLocal(evento.end)}`,
     plegarLinea(`SUMMARY:${escaparValor(evento.summary)}`),

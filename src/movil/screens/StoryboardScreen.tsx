@@ -44,10 +44,11 @@ interface Props {
  */
 export default function StoryboardScreen({ data }: Props) {
   const proyectoId = data.llamado.proyecto_id ?? null;
+  const proyectoIdentidad = data.llamado.proyectos?.identidad ?? null;
 
   const online = useOnline();
   const { lista, detalle, seleccionadoId, seleccionar, cargando, guardadoEn, error, recargar } =
-    useStoryboards(proyectoId);
+    useStoryboards(proyectoId, proyectoIdentidad);
 
   const paneles = detalle?.panels ?? [];
   const locuciones = detalle?.locutions ?? [];

@@ -9,14 +9,20 @@ import type {
   PdrRow,
   Talento,
 } from '../types';
-import { readJson, writeJson } from '../lib/storage';
+import { readJson, removeKey, writeJson } from '../lib/storage';
 
 interface CachePayload {
   guardadoEn: number;
+  identidad: string;
   data: LlamadoData;
 }
 
-const cacheKey = (llamadoId: number) => `llamadoapp:movil:llamado:v5:${llamadoId}`;
+/**
+ * La caché se indexa por la identidad pública del llamado, nunca por su id
+ * numérico: la Limpieza General reinicia los ids y el llamado nuevo no debe
+ * leer la copia de uno borrado. La versión v6 tampoco lee las claves v5.
+ */
+const cacheKey = (identidad: string) => `llamadoapp:movil:llamado:v6:${identidad}`;
 
 const CAMPOS_CREW =
   'id, crew_id, orden, hora_llamado, notas, crew(id, nombre, cargo, departamento, celular, llamado_hora, notas)';
@@ -32,32 +38,51 @@ const CAMPOS_PDR =
 
 const CAMPOS_CLIENTE = 'id, llamado_id, tipo, nombre, empresa, horario_loc';
 
-/**
- * Carga el llamado completo (cabecera + crew + escenas) con caché local:
- * si no hay señal se muestra la última copia guardada en el dispositivo.
- */
-export function useLlamadoData(llamadoId: number) {
-  const key = cacheKey(llamadoId);
-  const [cacheInicial] = useState(() => readJson<CachePayload>(key));
+const hayRed = () => (typeof navigator === 'undefined' ? true : navigator.onLine);
 
-  const [data, setData] = useState<LlamadoData | null>(cacheInicial?.data ?? null);
-  const [guardadoEn, setGuardadoEn] = useState<number | null>(cacheInicial?.guardadoEn ?? null);
-  const [cargando, setCargando] = useState(!cacheInicial?.data);
+/**
+ * Carga el llamado completo (cabecera + crew + escenas) por su identidad
+ * pública.
+ *
+ * Con conexión el servidor es la única fuente: no se pinta la caché primero.
+ * La copia local queda como respaldo para cuando no hay red o falla la
+ * actualización, y entonces `fresco` es false (el botón de calendario no debe
+ * usarla). Al no existir el llamado se borra su copia local.
+ */
+export function useLlamadoData(identidad: string | null) {
+  const [data, setData] = useState<LlamadoData | null>(null);
+  const [guardadoEn, setGuardadoEn] = useState<number | null>(null);
+  const [fresco, setFresco] = useState(false);
+  const [cargando, setCargando] = useState(Boolean(identidad));
   const [actualizando, setActualizando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noEncontrado, setNoEncontrado] = useState(false);
 
-  // Cada carga lleva un número: si el llamado cambia mientras una respuesta
+  // Cada carga lleva un número: si la identidad cambia mientras una respuesta
   // está en vuelo, la respuesta vieja se descarta en lugar de pisar a la nueva.
   const solicitud = useRef(0);
+  const dataRef = useRef<LlamadoData | null>(null);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
 
   const cargar = useCallback(
     async (silencioso = false) => {
-      if (!Number.isFinite(llamadoId)) {
-        setNoEncontrado(true);
+      if (!identidad) {
+        setData(null);
+        setGuardadoEn(null);
+        setFresco(false);
         setCargando(false);
+        setActualizando(false);
         return;
       }
+
+      const key = cacheKey(identidad);
+      const leerCache = (): CachePayload | null => {
+        const cache = readJson<CachePayload>(key);
+        return cache && cache.identidad === identidad && cache.data ? cache : null;
+      };
 
       solicitud.current += 1;
       const actual = solicitud.current;
@@ -68,13 +93,47 @@ export function useLlamadoData(llamadoId: number) {
       setError(null);
       setNoEncontrado(false);
 
+      // Sin conexión no se intenta red: se muestra el respaldo de esta misma
+      // identidad, si existe.
+      if (!hayRed()) {
+        const cache = leerCache();
+        if (!esVigente()) return;
+        if (cache) {
+          setData(cache.data);
+          setGuardadoEn(cache.guardadoEn);
+          setFresco(false);
+        } else {
+          setData(null);
+          setGuardadoEn(null);
+          setFresco(false);
+          setError('Sin conexión y sin una copia guardada de este llamado en el dispositivo.');
+        }
+        setCargando(false);
+        setActualizando(false);
+        return;
+      }
+
       try {
-        const [llamado, crew, escenas, pdr, talento, clientes] = await Promise.all([
-          supabase
-            .from('llamados')
-            .select('*, proyectos(*), ciudades(*)')
-            .eq('id', llamadoId)
-            .maybeSingle(),
+        const { data: llamado, error: fallo } = await supabase
+          .from('llamados')
+          .select('*, proyectos(*), ciudades(*)')
+          .eq('identidad', identidad)
+          .maybeSingle();
+
+        if (!esVigente()) return;
+        if (fallo) throw fallo;
+
+        if (!llamado) {
+          removeKey(key);
+          setData(null);
+          setGuardadoEn(null);
+          setFresco(false);
+          setNoEncontrado(true);
+          return;
+        }
+
+        const llamadoId = (llamado as unknown as Llamado).id;
+        const [crew, escenas, pdr, talento, clientes] = await Promise.all([
           supabase
             .from('crew_llamado')
             .select(CAMPOS_CREW)
@@ -103,16 +162,12 @@ export function useLlamadoData(llamadoId: number) {
 
         if (!esVigente()) return;
 
-        const fallo =
-          llamado.error ?? crew.error ?? escenas.error ?? pdr.error ?? talento.error ?? clientes.error;
-        if (fallo) throw fallo;
-        if (!llamado.data) {
-          setNoEncontrado(true);
-          return;
-        }
+        const falloHijos =
+          crew.error ?? escenas.error ?? pdr.error ?? talento.error ?? clientes.error;
+        if (falloHijos) throw falloHijos;
 
         const payload: LlamadoData = {
-          llamado: llamado.data as unknown as Llamado,
+          llamado: llamado as unknown as Llamado,
           crew: (crew.data ?? []) as unknown as CrewLlamado[],
           escenas: (escenas.data ?? []) as unknown as Escena[],
           pdr: (pdr.data ?? []) as unknown as PdrRow[],
@@ -124,9 +179,23 @@ export function useLlamadoData(llamadoId: number) {
         setData(payload);
         setNoEncontrado(false);
         setGuardadoEn(ahora);
-        writeJson(key, { guardadoEn: ahora, data: payload } satisfies CachePayload);
+        setFresco(true);
+        writeJson(key, { guardadoEn: ahora, identidad, data: payload } satisfies CachePayload);
       } catch (e: any) {
-        if (esVigente()) setError(e?.message ?? 'No pudimos cargar el llamado.');
+        if (!esVigente()) return;
+        const cache = leerCache();
+        if (cache) {
+          // Respaldo de la misma identidad: se muestra con aviso, nunca como fresco.
+          setData(cache.data);
+          setGuardadoEn(cache.guardadoEn);
+          setFresco(false);
+          setError(e?.message ?? 'No pudimos actualizar el llamado.');
+        } else {
+          setData(null);
+          setGuardadoEn(null);
+          setFresco(false);
+          setError(e?.message ?? 'No pudimos cargar el llamado.');
+        }
       } finally {
         if (esVigente()) {
           setCargando(false);
@@ -134,16 +203,42 @@ export function useLlamadoData(llamadoId: number) {
         }
       }
     },
-    [llamadoId, key],
+    [identidad],
   );
 
   useEffect(() => {
-    void cargar(Boolean(cacheInicial?.data));
-  }, [cargar, cacheInicial]);
+    // Al cambiar de identidad no debe quedar ni un instante el llamado anterior.
+    setData(null);
+    setGuardadoEn(null);
+    setFresco(false);
+    setNoEncontrado(false);
+    setError(null);
+
+    if (!identidad) {
+      setCargando(false);
+      return;
+    }
+
+    setCargando(true);
+    void cargar(false);
+  }, [identidad, cargar]);
 
   const recargar = useCallback(() => {
-    void cargar(true);
+    void cargar(Boolean(dataRef.current));
   }, [cargar]);
 
-  return { data, guardadoEn, cargando, actualizando, error, noEncontrado, recargar };
+  // Mientras la identidad recién se conoce y el efecto aún no arranca la carga,
+  // no debe mostrarse la pantalla de error: todavía estamos cargando.
+  const esperandoCarga = Boolean(identidad) && !data && !error && !noEncontrado;
+
+  return {
+    data,
+    guardadoEn,
+    fresco,
+    cargando: cargando || esperandoCarga,
+    actualizando,
+    error,
+    noEncontrado,
+    recargar,
+  };
 }

@@ -39,6 +39,8 @@ interface Props {
   campana?: string | null;
   /** Fecha del llamado (ISO), para el mensaje de WhatsApp. */
   fecha?: string | null;
+  /** Identidad pública del llamado: los links generales la incluyen. */
+  identidad?: string | null;
   onNotify: (text: string, mode?: "success" | "error") => void;
 }
 
@@ -80,6 +82,7 @@ export default function InvitacionesPanel({
   etiquetaLlamado,
   campana,
   fecha,
+  identidad,
   onNotify,
 }: Props) {
   const [filas, setFilas] = useState<FilaPanel[]>([]);
@@ -99,8 +102,12 @@ export default function InvitacionesPanel({
 
   const baseLimpia = base.trim().replace(/\/$/, "");
 
-  // Link de cliente: información general del llamado, sin confirmación.
-  const enlaceCliente = llamadoId ? `${baseLimpia}/?id=${llamadoId}&cliente=1` : null;
+  // Link de cliente: información general del llamado, sin confirmación. Lleva
+  // la identidad pública para no confundirlo con otra generación que reutilizó
+  // el mismo id numérico tras una limpieza.
+  const enlaceCliente = llamadoId
+    ? `${baseLimpia}/?id=${llamadoId}${identidad ? `&i=${identidad}` : ""}&cliente=1`
+    : null;
 
   // El link usa el código corto (49 caracteres) en lugar del uuid (83).
   const enlace = useCallback(

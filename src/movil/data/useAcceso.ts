@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../supabaseClient';
 import type { Persona } from '../types';
 import { useOnline } from '../lib/online';
-import { readJson, writeJson } from '../lib/storage';
+import { readJson, removeKey, writeJson } from '../lib/storage';
 
 export type ConfirmacionEstado =
   | 'validando'
@@ -12,37 +12,56 @@ export type ConfirmacionEstado =
   | 'pendiente'
   | 'error';
 
+/** Estado de confirmación, siempre separado por identidad pública + credencial. */
 interface Guardado {
   persona: Persona | null;
   confirmadoEn: string | null;
   pendiente: boolean;
-  /** Llamado resuelto desde el código, para poder abrir sin señal. */
+  /** Id numérico solo para la RPC de confirmación por nombre (links generales). */
   llamadoId: number | null;
+  identidad: string;
 }
 
-interface Credencial {
-  token: string | null;
-  codigo: string | null;
+/** Última resolución de un código/token, para poder abrir su link sin señal. */
+interface Resolucion {
+  llamadoId: number;
+  identidad: string;
+  persona: Persona | null;
+  guardadoEn: number;
 }
 
 /**
- * La caché se separa por credencial: en un mismo dispositivo pueden abrirse
- * varios links personales y la confirmación de una persona no debe aparecer en
- * la de otra. Sin credencial se usa el llamado del link general.
+ * La versión v4 no lee las claves anteriores (v3): la Limpieza General
+ * reinicia los ids y la confirmación de un llamado borrado no debe aparecer
+ * en el nuevo llamado que heredó el mismo número.
  */
-const marca = ({ token, codigo }: Credencial, llamadoIdUrl?: number) =>
-  codigo ? `c:${codigo}` : token ? `t:${token}` : `l:${llamadoIdUrl ?? 'sin-llamado'}`;
+const claveConfirmacion = (identidad: string, marca: string) =>
+  `llamadoapp:movil:confirmacion:v4:${identidad}:${marca}`;
 
-const clave = (m: string) => `llamadoapp:movil:confirmacion:v3:${m}`;
+const claveResolucion = (marca: string) => `llamadoapp:movil:resolucion:v1:${marca}`;
 
-function leerGuardado(m: string): Guardado | null {
-  const valor = readJson<Guardado>(clave(m));
+function leerGuardado(identidad: string, marca: string): Guardado | null {
+  const valor = readJson<Guardado>(claveConfirmacion(identidad, marca));
   if (!valor || typeof valor !== 'object') return null;
   return {
     persona: valor.persona ?? null,
     confirmadoEn: valor.confirmadoEn ?? null,
     pendiente: Boolean(valor.pendiente),
     llamadoId: typeof valor.llamadoId === 'number' ? valor.llamadoId : null,
+    identidad,
+  };
+}
+
+function leerResolucion(marca: string): Resolucion | null {
+  const valor = readJson<Resolucion>(claveResolucion(marca));
+  if (!valor || typeof valor !== 'object') return null;
+  if (typeof valor.identidad !== 'string' || !valor.identidad) return null;
+  if (typeof valor.llamadoId !== 'number') return null;
+  return {
+    llamadoId: valor.llamadoId,
+    identidad: valor.identidad,
+    persona: valor.persona ?? null,
+    guardadoEn: typeof valor.guardadoEn === 'number' ? valor.guardadoEn : 0,
   };
 }
 
@@ -53,9 +72,15 @@ function mensajeDeError(codigo?: string | null): string {
   return 'No pudimos registrar tu confirmación. Revisa tu conexión e intenta de nuevo.';
 }
 
+const esErrorDeRed = (fallo: any) =>
+  /failed to fetch|network|load failed|timeout/i.test(String(fallo?.message ?? '')) ||
+  (typeof navigator !== 'undefined' && !navigator.onLine);
+
 interface Params {
-  /** Llamado del link (`?id=`); puede faltar si el link usa solo el código corto. */
+  /** Llamado del link (`?id=`); puede faltar si el link trae código o identidad. */
   llamadoIdUrl?: number;
+  /** Identidad pública del link general/cliente nuevo (`?i=`). */
+  identidadUrl?: string | null;
   token?: string | null;
   codigo?: string | null;
 }
@@ -63,28 +88,45 @@ interface Params {
 /**
  * Acceso al llamado y confirmación.
  * · Link con código corto (`?c=XXXXXX`): el código identifica a la persona y el
- *   llamado, así que se resuelve antes de cargar los datos.
+ *   llamado; el servidor devuelve también la identidad pública.
  * · Link con token (`?id=…&t=…`): formato anterior, sigue funcionando.
- * · Link general (`?id=…`): la persona se elige de la lista del crew.
- * · Sin conexión: la confirmación queda en cola en el dispositivo.
+ * · Link general nuevo (`?id=…&i=…`): la identidad pública identifica al
+ *   llamado aunque su id numérico se reutilice tras una limpieza.
+ * · Link general antiguo (`?id=…` sin identidad): se verifica en línea para
+ *   obtener su identidad; sin red no se muestra caché vieja.
+ * · Sin conexión: solo se usa la copia resuelta de la misma credencial/identidad
+ *   y la confirmación queda en cola en el dispositivo.
  */
-export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params) {
+export function useAcceso({
+  llamadoIdUrl,
+  identidadUrl = null,
+  token = null,
+  codigo = null,
+}: Params) {
   const online = useOnline();
-  const credencial: Credencial = { token, codigo };
   const tieneCredencial = Boolean(token || codigo);
-  const m = marca(credencial, llamadoIdUrl);
+  const marca = codigo ? `c:${codigo}` : token ? `t:${token}` : 'l';
+  const identidadInicial = !tieneCredencial ? identidadUrl : null;
+  const necesitaResolver =
+    tieneCredencial || (!identidadInicial && Number.isFinite(llamadoIdUrl as number));
 
-  // Con código corto se ignora el `id` del link: el servidor decide a qué
-  // llamado pertenece, y así un id manipulado no puede desviar la carga.
+  const [identidad, setIdentidad] = useState<string | null>(identidadInicial);
+  const identidadRef = useRef<string | null>(identidadInicial);
+
+  // Con identidad en el link el id numérico es solo una pista; el servidor
+  // manda al cargar por identidad y App sincroniza el id real.
   const [llamadoId, setLlamadoId] = useState<number | null>(
-    !codigo && Number.isFinite(llamadoIdUrl as number) ? (llamadoIdUrl as number) : null,
+    !tieneCredencial && Number.isFinite(llamadoIdUrl as number) ? (llamadoIdUrl as number) : null,
   );
-  const [resolviendo, setResolviendo] = useState(tieneCredencial);
+  const llamadoRef = useRef<number | null>(llamadoId);
+
+  const [resolviendo, setResolviendo] = useState(necesitaResolver);
   const [enlaceInvalido, setEnlaceInvalido] = useState(false);
   const [errorResolucion, setErrorResolucion] = useState<string | null>(null);
+  const [noEncontrado, setNoEncontrado] = useState(false);
   const [intento, setIntento] = useState(0);
   const [estado, setEstado] = useState<ConfirmacionEstado>(
-    tieneCredencial ? 'validando' : 'inactivo',
+    necesitaResolver ? 'validando' : 'inactivo',
   );
   const [persona, setPersona] = useState<Persona | null>(null);
   const [confirmadoEn, setConfirmadoEn] = useState<string | null>(null);
@@ -97,7 +139,6 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
   const enviando = useRef(false);
   const pendienteRef = useRef(false);
   const personaRef = useRef<Persona | null>(null);
-  const llamadoRef = useRef<number | null>(llamadoId);
 
   useEffect(() => {
     pendienteRef.current = pendiente;
@@ -112,23 +153,27 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
   }, [llamadoId]);
 
   const guardar = useCallback(
-    (cambios: Partial<Guardado>) => {
-      const actual = leerGuardado(m) ?? {
+    (ident: string, cambios: Partial<Omit<Guardado, 'identidad'>>) => {
+      const actual = leerGuardado(ident, marca) ?? {
         persona: null,
         confirmadoEn: null,
         pendiente: false,
         llamadoId: null,
+        identidad: ident,
       };
-      writeJson(clave(m), { ...actual, ...cambios } satisfies Guardado);
+      writeJson(claveConfirmacion(ident, marca), {
+        ...actual,
+        ...cambios,
+        identidad: ident,
+        llamadoId: cambios.llamadoId ?? actual.llamadoId ?? llamadoRef.current ?? null,
+      } satisfies Guardado);
     },
-    [m],
+    [marca],
   );
 
-  // Identificación al abrir el link.
-  useEffect(() => {
-    let cancelado = false;
-    const previo = leerGuardado(m);
-
+  /** Deja en el estado lo que ya estaba guardado para esta identidad + credencial. */
+  const aplicarPrevio = useCallback((ident: string) => {
+    const previo = leerGuardado(ident, marca);
     if (previo?.persona) {
       setPersona(previo.persona);
       personaRef.current = previo.persona;
@@ -138,101 +183,244 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
       setPendiente(true);
       pendienteRef.current = true;
     }
-
-    const conoceLlamado = !codigo && Number.isFinite(llamadoIdUrl as number);
-
-    // El llamado ya resuelto antes permite pintar la app desde la caché, incluso
-    // sin señal; el acceso al servidor se reintenta igual.
-    if (!conoceLlamado && previo?.llamadoId) {
+    if (previo?.llamadoId && llamadoRef.current == null) {
       setLlamadoId(previo.llamadoId);
       llamadoRef.current = previo.llamadoId;
     }
+    return previo;
+  }, [marca]);
 
-    if (!tieneCredencial) {
+  // Identificación al abrir el link.
+  useEffect(() => {
+    let cancelado = false;
+
+    setErrorResolucion(null);
+    setEnlaceInvalido(false);
+    setNoEncontrado(false);
+
+    if (tieneCredencial) {
+      const resolucion = leerResolucion(marca);
+      const identPrevia = resolucion?.identidad ?? null;
+      if (resolucion) {
+        identidadRef.current = resolucion.identidad;
+        setIdentidad(resolucion.identidad);
+        llamadoRef.current = resolucion.llamadoId;
+        setLlamadoId(resolucion.llamadoId);
+        if (resolucion.persona) {
+          setPersona(resolucion.persona);
+          personaRef.current = resolucion.persona;
+        }
+      }
+      const previo = identPrevia ? aplicarPrevio(identPrevia) : null;
+
+      // Con la confirmación ya guardada y la identidad conocida, los datos
+      // frescos se encargan igual de actualizarse; no hace falta otro acceso.
+      if (previo?.confirmadoEn && identPrevia) {
+        setCredencialReconocida(true);
+        setResolviendo(false);
+        setEstado('confirmado');
+        return () => {
+          cancelado = true;
+        };
+      }
+
+      setResolviendo(true);
+      setEstado('validando');
+
+      void (async () => {
+        const { data, error: fallo } = await supabase.rpc('movil_registrar_evento', {
+          p_evento: 'acceso',
+          ...(codigo ? { p_codigo: codigo } : { p_token: token }),
+        });
+        if (cancelado) return;
+
+        setResolviendo(false);
+
+        if (fallo) {
+          const esRed = esErrorDeRed(fallo);
+          setError(mensajeDeError(fallo.code));
+
+          if (esRed && identPrevia) {
+            // La copia de esta credencial/identidad sigue siendo usable sin red.
+            setCredencialReconocida(true);
+            setEstado(
+              previo?.confirmadoEn ? 'confirmado' : previo?.pendiente ? 'pendiente' : 'inactivo',
+            );
+            return;
+          }
+
+          setCredencialReconocida(false);
+          setEstado('error');
+          if (esRed) {
+            if (!identPrevia) {
+              setErrorResolucion('Sin conexión: no pudimos verificar tu enlace.');
+            }
+          } else if (!identPrevia) {
+            setEnlaceInvalido(true);
+          }
+          return;
+        }
+
+        if (!data?.ok) {
+          // El servidor es la autoridad: un código/token borrado no debe seguir
+          // mostrando la copia local de un llamado anterior.
+          removeKey(claveResolucion(marca));
+          setCredencialReconocida(false);
+          setEnlaceInvalido(true);
+          return;
+        }
+
+        const identResuelta =
+          typeof data.llamado_identidad === 'string' && data.llamado_identidad
+            ? data.llamado_identidad
+            : null;
+        const resuelto = typeof data.llamado_id === 'number' ? data.llamado_id : null;
+
+        if (!identResuelta || resuelto === null) {
+          // Base todavía sin la migración de identidad pública.
+          setCredencialReconocida(false);
+          setEstado('error');
+          setError('La app todavía no está lista para este llamado. Intenta más tarde.');
+          return;
+        }
+
+        const identificado: Persona = { crewId: data.crew_id, nombre: data.nombre ?? '' };
+
+        identidadRef.current = identResuelta;
+        setIdentidad(identResuelta);
+        llamadoRef.current = resuelto;
+        setLlamadoId(resuelto);
+
+        setCredencialReconocida(true);
+        setPersona(identificado);
+        personaRef.current = identificado;
+
+        writeJson(claveResolucion(marca), {
+          llamadoId: resuelto,
+          identidad: identResuelta,
+          persona: identificado,
+          guardadoEn: Date.now(),
+        } satisfies Resolucion);
+
+        const guardadoPrevio = leerGuardado(identResuelta, marca);
+
+        if (data.confirmado_en) {
+          setConfirmadoEn(data.confirmado_en);
+          setPendiente(false);
+          pendienteRef.current = false;
+          guardar(identResuelta, {
+            persona: identificado,
+            llamadoId: resuelto,
+            confirmadoEn: data.confirmado_en,
+            pendiente: false,
+          });
+          setEstado('confirmado');
+        } else {
+          const estabaPendiente = Boolean(guardadoPrevio?.pendiente);
+          setConfirmadoEn(null);
+          setPendiente(estabaPendiente);
+          pendienteRef.current = estabaPendiente;
+          guardar(identResuelta, {
+            persona: identificado,
+            llamadoId: resuelto,
+            confirmadoEn: null,
+            pendiente: estabaPendiente,
+          });
+          setEstado(estabaPendiente ? 'pendiente' : 'inactivo');
+        }
+      })();
+
+      return () => {
+        cancelado = true;
+      };
+    }
+
+    // Link general o de cliente nuevo: la identidad viene en la URL.
+    if (identidadUrl) {
+      identidadRef.current = identidadUrl;
+      setIdentidad(identidadUrl);
+      if (Number.isFinite(llamadoIdUrl as number)) {
+        llamadoRef.current = llamadoIdUrl as number;
+        setLlamadoId(llamadoIdUrl as number);
+      }
+      const previo = aplicarPrevio(identidadUrl);
       setCredencialReconocida(false);
       setResolviendo(false);
       setEstado(previo?.pendiente ? 'pendiente' : 'inactivo');
-      return;
+      return () => {
+        cancelado = true;
+      };
     }
 
-    // Con el llamado ya conocido y la confirmación guardada no hace falta volver
-    // a consultar: el servidor solo confirmaría lo mismo.
-    if (previo?.confirmadoEn && (conoceLlamado || previo?.llamadoId)) {
-      setCredencialReconocida(true);
+    // Link general antiguo (?id= sin identidad): se consulta en línea para
+    // obtener la identidad. Sin red no se puede garantizar que los datos sean
+    // del llamado actual, así que no se muestra caché vieja.
+    if (!Number.isFinite(llamadoIdUrl as number)) {
       setResolviendo(false);
-      setEstado('confirmado');
-      return;
+      return () => {
+        cancelado = true;
+      };
     }
+
+    setResolviendo(true);
+    setEstado('validando');
 
     void (async () => {
-      setResolviendo(true);
-      setErrorResolucion(null);
-      setEstado('validando');
-
-      const { data, error: fallo } = await supabase.rpc('movil_registrar_evento', {
-        p_evento: 'acceso',
-        ...(codigo ? { p_codigo: codigo } : { p_token: token }),
-      });
+      const { data, error: fallo } = await supabase
+        .from('llamados')
+        .select('id, identidad')
+        .eq('id', llamadoIdUrl as number)
+        .maybeSingle();
       if (cancelado) return;
 
       setResolviendo(false);
 
       if (fallo) {
-        setCredencialReconocida(false);
-        setEstado('error');
-
-        // Un fallo de red no significa que el enlace sea inválido: se ofrece
-        // reintentar en vez de decirle a la persona que su link no existe.
-        const esRed = /failed to fetch|network|load failed|timeout/i.test(
-          String(fallo.message ?? ''),
+        setErrorResolucion(
+          'Sin conexión: este enlace antiguo necesita conexión para verificarse. Pide a producción el link actualizado.',
         );
-        if (esRed) {
-          // Con el llamado cacheado la app sigue usable; sin él, hay que reintentar.
-          if (!conoceLlamado && !previo?.llamadoId) {
-            setErrorResolucion('Sin conexión: no pudimos verificar tu enlace.');
-          }
-        } else {
-          setError(mensajeDeError(fallo.code));
-          if (!conoceLlamado && !previo?.llamadoId) setEnlaceInvalido(true);
-        }
+        setEstado('error');
         return;
       }
 
-      if (!data?.ok) {
-        setCredencialReconocida(false);
-        if (!conoceLlamado && !previo?.llamadoId) setEnlaceInvalido(true);
-        else setEstado('inactivo');
+      const ident = (data as { identidad?: string | null } | null)?.identidad ?? null;
+      if (!data || !ident) {
+        setNoEncontrado(true);
         return;
       }
 
-      const identificado: Persona = { crewId: data.crew_id, nombre: data.nombre ?? '' };
-      const resuelto = typeof data.llamado_id === 'number' ? data.llamado_id : null;
+      identidadRef.current = ident;
+      setIdentidad(ident);
+      llamadoRef.current = llamadoIdUrl as number;
+      setLlamadoId(llamadoIdUrl as number);
 
-      setCredencialReconocida(true);
-      setPersona(identificado);
-      personaRef.current = identificado;
-      if (resuelto !== null) {
-        setLlamadoId(resuelto);
-        llamadoRef.current = resuelto;
-      }
-      guardar({ persona: identificado, llamadoId: resuelto ?? previo?.llamadoId ?? null });
-
-      if (data.confirmado_en) {
-        setConfirmadoEn(data.confirmado_en);
-        setPendiente(false);
-        pendienteRef.current = false;
-        guardar({ confirmadoEn: data.confirmado_en, pendiente: false });
-        setEstado('confirmado');
-      } else {
-        setEstado(previo?.pendiente ? 'pendiente' : 'inactivo');
-      }
+      const previo = aplicarPrevio(ident);
+      setCredencialReconocida(false);
+      setEstado(previo?.pendiente ? 'pendiente' : 'inactivo');
     })();
 
     return () => {
       cancelado = true;
     };
-    // `m` resume la credencial; `tieneCredencial` y `codigo`/`token` van con ella.
-  }, [m, tieneCredencial, codigo, token, llamadoIdUrl, guardar, intento]);
+  }, [
+    marca,
+    tieneCredencial,
+    codigo,
+    token,
+    identidadUrl,
+    llamadoIdUrl,
+    guardar,
+    aplicarPrevio,
+    intento,
+  ]);
+
+  /** Sincroniza el id numérico real (el llamado se cargó por su identidad). */
+  const vincularLlamado = useCallback((id: number) => {
+    if (!Number.isFinite(id)) return;
+    if (llamadoRef.current === id) return;
+    llamadoRef.current = id;
+    setLlamadoId(id);
+  }, []);
 
   const reintentarResolucion = useCallback(() => setIntento((valor) => valor + 1), []);
 
@@ -240,11 +428,12 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
     async (crewIdElegido?: number) => {
       const objetivo = crewIdElegido ?? personaRef.current?.crewId ?? null;
       const llamado = llamadoRef.current;
+      const ident = identidadRef.current;
 
       if (enviando.current) return;
 
       if (!tieneCredencial) {
-        if (!Number.isFinite(llamado as number)) return;
+        if (!Number.isFinite(llamado as number) || !ident) return;
         if (!objetivo) {
           setError('Elige tu nombre para confirmar tu llamado.');
           setEstado('error');
@@ -265,7 +454,7 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
         setPendiente(true);
         pendienteRef.current = true;
         setEstado('pendiente');
-        guardar({ persona: identificado, pendiente: true });
+        if (ident) guardar(ident, { persona: identificado, pendiente: true, llamadoId: llamado });
       };
 
       if (!navigator.onLine) {
@@ -285,6 +474,7 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
           : await supabase.rpc('movil_confirmar_por_nombre', {
               p_llamado_id: llamado as number,
               p_crew_id: objetivo as number,
+              p_identidad: ident,
             });
 
         if (respuesta.error) throw respuesta.error;
@@ -303,7 +493,14 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
         setPendiente(false);
         pendienteRef.current = false;
         setEstado('confirmado');
-        guardar({ persona: identificado, confirmadoEn: registro, pendiente: false });
+        if (ident) {
+          guardar(ident, {
+            persona: identificado,
+            confirmadoEn: registro,
+            pendiente: false,
+            llamadoId: llamado,
+          });
+        }
       } catch (e: any) {
         const esProblemaDeRed =
           e?.name === 'TypeError' ||
@@ -329,7 +526,8 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
     void confirmar(personaRef.current?.crewId);
   }, [confirmar]);
 
-  // Reintento automático: al recuperar la señal y al volver a abrir la app.
+  // Reintento automático: al recuperar la señal, al volver a abrir la app o
+  // cuando el llamado ya cargó y se conoce su id numérico.
   const vaciarCola = useCallback(() => {
     if (!pendienteRef.current || enviando.current) return;
     void confirmar(personaRef.current?.crewId);
@@ -345,11 +543,17 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
     return () => window.clearTimeout(temporizador);
   }, [vaciarCola]);
 
+  useEffect(() => {
+    if (llamadoId != null) vaciarCola();
+  }, [llamadoId, vaciarCola]);
+
   return {
     llamadoId,
+    identidad,
     resolviendo,
     enlaceInvalido,
     errorResolucion,
+    noEncontrado,
     reintentarResolucion,
     estado,
     persona,
@@ -360,6 +564,7 @@ export function useAcceso({ llamadoIdUrl, token = null, codigo = null }: Params)
     credencialReconocida,
     confirmar,
     reintentar,
+    vincularLlamado,
   };
 }
 

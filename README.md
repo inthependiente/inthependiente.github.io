@@ -58,8 +58,9 @@ design system y el mismo cliente de Supabase.
 |---|---|---|
 | Personal | `/movil/?c=<codigo>` | Recomendado. Identifica a la persona, registra su primer acceso, muestra su hora de llamado personalizada y ata la confirmación a su nombre |
 | Personal (largo) | `/movil/?id=<llamado_id>&t=<uuid>` | Formato anterior, se sigue aceptando para links ya enviados |
-| General | `/movil/?id=<llamado_id>` | Navegación libre; al confirmar se elige el nombre de la lista del crew |
-| Cliente | `/movil/?id=<llamado_id>&cliente=1` | Solo lectura: hora de cliente e información del llamado, sin botón de confirmación. También se acepta `?vista=cliente` |
+| General (nuevo) | `/movil/?id=<llamado_id>&i=<identidad>` | Navegación libre; al confirmar se elige el nombre de la lista del crew. Incluye la identidad pública del llamado |
+| Cliente (nuevo) | `/movil/?id=<llamado_id>&i=<identidad>&cliente=1` | Solo lectura: hora de cliente e información del llamado, sin botón de confirmación. También se acepta `?vista=cliente` |
+| General antiguo | `/movil/?id=<llamado_id>` | Se sigue aceptando, pero se verifica en línea para obtener su identidad; sin red no muestra caché vieja |
 
 En el link personal la tarjeta de horario reemplaza «Hora de llamado» por
 «NOMBRE, TU HORA DE LLAMADO ES:» y usa la hora propia de esa persona en el llamado
@@ -70,9 +71,15 @@ En el **link de cliente** la tarjeta mantiene el título «Hora de llamado», pe
 `horario_loc` de la **primera fila de `cliente_agencia`** del llamado (ordenada por `id`); si
 esa fila no define horario, cae a la hora general.
 
-El **link de cliente** se copia desde el panel de invitaciones y siempre lleva `id`; si
-además trae un código o token, se ignoran, así que nunca confirma ni registra accesos. Al
-abrirse no se muestra la barra de confirmación.
+El **link de cliente** se copia desde el panel de invitaciones y siempre lleva `id` e
+`identidad`; si además trae un código o token, se ignoran, así que nunca confirma ni registra
+accesos. Al abrirse no se muestra la barra de confirmación.
+
+La **identidad pública** (`llamados.identidad`, 10 caracteres del mismo alfabeto sin
+ambigüedades) es única y no se reinicia con la Limpieza General: un llamado nuevo recibe otra
+identidad aunque su `id` vuelva a ser 1. Los links generales y de cliente nuevos la incluyen
+para identificar al llamado sin depender del id numérico; los links personales la obtienen del
+servidor al resolver su código o token.
 
 El **código personal** son 6 caracteres (`crew_invitaciones.codigo`) generados con un
 alfabeto sin caracteres ambiguos (`0/O/1/I/L`), único y en mayúsculas; se acepta en
@@ -114,8 +121,8 @@ de Llamados y muestra:
 - Campo editable con la **dirección de la app móvil** que se usa para armar los links
   (se guarda en `localStorage`), útil cuando el panel corre en local y los links deben apuntar
   al sitio publicado.
-- **Link para clientes**: botón para copiar `/movil/?id=<llamado>&cliente=1`, que abre la
-  información general del llamado (con el `horario_loc` del primer contacto de
+- **Link para clientes**: botón para copiar `/movil/?id=<llamado>&i=<identidad>&cliente=1`, que
+  abre la información general del llamado (con el `horario_loc` del primer contacto de
   `cliente_agencia`) sin el botón de confirmar.
 
 Todo pasa por las RPC `admin_generar_invitaciones(llamado)` y `admin_panel_invitaciones(llamado)`,
@@ -136,7 +143,9 @@ habilitar la acción.
 - **Se borra**: `proyectos`, `llamados`, `locaciones`, `escenas`, `shotlist`, `pdr`, `talento`,
   `crew_llamado`, `crew_invitaciones` (invitaciones) y `llamado_respuestas` (confirmaciones).
   Los IDs vuelven a empezar en 1; el reinicio detecta las secuencias asociadas, tanto para
-  columnas `serial` como `identity`.
+  columnas `serial` como `identity`. La identidad pública de cada llamado/proyecto (`identidad`)
+  y la revisión de calendario (`revision`) no se reinician: el siguiente llamado recibe valores
+  nuevos.
 - **Se conserva**: `hospitales` (Centros médicos), `crew`, `cliente_agencia`, `ciudades`
   (catálogo de apoyo, igual que Centros médicos) y `storyboards`.
 - **Cliente / Agencia no se borra**, pero se le pone `llamado_id = null`: la FK no es
@@ -151,6 +160,9 @@ habilitar la acción.
   ejecutable solo por `authenticated` y `service_role` (`anon` no la puede llamar). Cada borrado
   incluye `where true` para cumplir con `pg-safeupdate`. Al terminar devuelve el conteo por tabla,
   y el panel limpia los contextos de proyecto/llamado activos y recarga los contadores.
+- La migración `supabase/migrations/20261218183000_identidad_publica_llamados.sql` agrega la
+  identidad pública a `llamados` y `proyectos`, la revisión global de calendario y los triggers
+  que la incrementan al editar el llamado, su proyecto, escenas, PDR, planos o locaciones.
 
 ### Filtros de las sub-tablas (admin)
 
@@ -455,9 +467,10 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
 - **Acceso**: se registra la primera vez que se abre el link personal; las visitas
   siguientes no duplican el registro.
 - **Confirmación**: idempotente. Sin señal queda en cola en `localStorage` y se envía
-  automáticamente al recuperar conexión o al volver a abrir la app. La caché local se separa
-  por token, para que en un mismo teléfono la confirmación de una persona no aparezca al abrir
-  el link de otra.
+  automáticamente al recuperar conexión o al volver a abrir la app. La caché local v4 se separa
+  por identidad pública + credencial (código/token o link general), no lee las claves v3 y la
+  confirmación por nombre envía la identidad para que el servidor rechace una cola vieja si el
+  id fue reutilizado.
 - **Calendario**: `.ics` generado en el cliente (hora local, sin zona). El botón actúa directo,
   sin preguntar, y elige el camino según el navegador (`destinoCalendario()` en
   `src/movil/lib/calendar.ts`):
@@ -481,8 +494,16 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
   fin de la última fila de cierre —«Cierre del Día», «Cierre de Claqueta», «Wrap»…— o, si no hay
   fila de cierre, el fin del plan). Solo si el plan está vacío o su cierre no es posterior al
   llamado se cae a la cena y, en último caso, a 12 h. El link que se comparte no incluye el token.
-- **Caché**: la última copia del llamado (incluido crew y talento) se guarda en el dispositivo
-  y se muestra si no hay red, con aviso visual.
+  El UID del evento conserva la ranura `llamado-<id>@llamadoapp` y el `.ics` emite `SEQUENCE` con
+  `llamados.revision`, un contador global que nunca se reinicia y que sube con cada edición:
+  así una invitación nueva actualiza el evento viejo que ya estaba agendado con ese id. El botón
+  solo se habilita con datos frescos del servidor (no con el respaldo sin conexión).
+- **Caché**: con conexión la app siempre pide al servidor y no pinta la caché primero. La última
+  copia del llamado (incluido crew y talento) se guarda en el dispositivo bajo la identidad
+  pública (`llamadoapp:movil:llamado:v6:<identidad>`), nunca bajo el id numérico; la versión v6
+  no lee las claves v5. Se muestra solo como respaldo si no hay red o falla la actualización,
+  con aviso visual. Los storyboards usan la misma regla con la identidad del proyecto
+  (`llamadoapp:movil:storyboards:v2:<identidad>`), sin leer las claves v1.
 - **Tema**: claro/oscuro según el sistema, con interruptor que recuerda la elección.
 
 ### Estructura
