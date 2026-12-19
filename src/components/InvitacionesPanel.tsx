@@ -91,6 +91,7 @@ export default function InvitacionesPanel({
   const [busqueda, setBusqueda] = useState("");
   const [copiado, setCopiado] = useState<string | null>(null);
   const [copiadoCliente, setCopiadoCliente] = useState(false);
+  const [copiadoGeneral, setCopiadoGeneral] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [base, setBase] = useState<string>(() => {
     try {
@@ -107,6 +108,12 @@ export default function InvitacionesPanel({
   // el mismo id numérico tras una limpieza.
   const enlaceCliente = llamadoId
     ? `${baseLimpia}/?id=${llamadoId}${identidad ? `&i=${identidad}` : ""}&cliente=1`
+    : null;
+
+  // Link general para compartir con personas que no son del equipo ni clientes:
+  // mismo contenido y funcionamiento que el de cliente, pero con su propio modo.
+  const enlaceGeneral = llamadoId
+    ? `${baseLimpia}/?id=${llamadoId}${identidad ? `&i=${identidad}` : ""}&general=1`
     : null;
 
   // El link usa el código corto (49 caracteres) en lugar del uuid (83).
@@ -184,12 +191,12 @@ export default function InvitacionesPanel({
     }
   };
 
-  const copiarEnlaceCliente = async () => {
-    if (!enlaceCliente) return;
+  const copiarEnlace = async (url: string | null, marcarCopiado: (valor: boolean) => void) => {
+    if (!url) return;
     try {
-      await navigator.clipboard.writeText(enlaceCliente);
-      setCopiadoCliente(true);
-      window.setTimeout(() => setCopiadoCliente(false), 1600);
+      await navigator.clipboard.writeText(url);
+      marcarCopiado(true);
+      window.setTimeout(() => marcarCopiado(false), 1600);
     } catch {
       onNotify("No pudimos copiar el link: selecciónalo desde el texto.", "error");
     }
@@ -393,43 +400,23 @@ export default function InvitacionesPanel({
           </p>
         </section>
 
-        <section className="rounded-xl border border-hairline bg-surface p-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold text-content-muted uppercase tracking-[0.12em]">
-                Link para clientes
-              </p>
-              <p className="text-[11px] text-content-subtle mt-1 leading-relaxed">
-                Muestra la hora y la información general del llamado, sin el botón de confirmar ni
-                datos personales del crew.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void copiarEnlaceCliente()}
-              disabled={!enlaceCliente}
-              className="btn btn-sm btn-secondary shrink-0"
-              title="Copiar link para clientes"
-            >
-              {copiadoCliente ? (
-                <>
-                  <Check className="w-4 h-4 text-success" />
-                  Copiado
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" />
-                  Copiar
-                </>
-              )}
-            </button>
-          </div>
-          {enlaceCliente && (
-            <p className="mt-2 truncate rounded bg-subtle px-2 py-1 font-mono text-[10px] text-content-subtle">
-              {enlaceCliente}
-            </p>
-          )}
-        </section>
+        <TarjetaEnlace
+          etiqueta="Link para clientes"
+          descripcion="Muestra la hora y la información general del llamado, sin el botón de confirmar ni datos personales del crew."
+          enlace={enlaceCliente}
+          copiado={copiadoCliente}
+          tituloCopiar="Copiar link para clientes"
+          onCopiar={() => void copiarEnlace(enlaceCliente, setCopiadoCliente)}
+        />
+
+        <TarjetaEnlace
+          etiqueta="Link general"
+          descripcion="Para compartir con personas que no son del equipo ni clientes. Tiene la misma información y funcionamiento que el link para clientes, sin el botón de confirmar ni datos personales del crew."
+          enlace={enlaceGeneral}
+          copiado={copiadoGeneral}
+          tituloCopiar="Copiar link general"
+          onCopiar={() => void copiarEnlace(enlaceGeneral, setCopiadoGeneral)}
+        />
 
         {error && (
           <p className="flex items-start gap-2 rounded-lg border border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger-content">
@@ -579,6 +566,59 @@ export default function InvitacionesPanel({
         </p>
       </div>
     </div>
+  );
+}
+
+function TarjetaEnlace({
+  etiqueta,
+  descripcion,
+  enlace,
+  copiado,
+  tituloCopiar,
+  onCopiar,
+}: {
+  etiqueta: string;
+  descripcion: string;
+  enlace: string | null;
+  copiado: boolean;
+  tituloCopiar: string;
+  onCopiar: () => void;
+}) {
+  return (
+    <section className="rounded-xl border border-hairline bg-surface p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold text-content-muted uppercase tracking-[0.12em]">
+            {etiqueta}
+          </p>
+          <p className="text-[11px] text-content-subtle mt-1 leading-relaxed">{descripcion}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onCopiar}
+          disabled={!enlace}
+          className="btn btn-sm btn-secondary shrink-0"
+          title={tituloCopiar}
+        >
+          {copiado ? (
+            <>
+              <Check className="w-4 h-4 text-success" />
+              Copiado
+            </>
+          ) : (
+            <>
+              <Copy className="w-4 h-4" />
+              Copiar
+            </>
+          )}
+        </button>
+      </div>
+      {enlace && (
+        <p className="mt-2 truncate rounded bg-subtle px-2 py-1 font-mono text-[10px] text-content-subtle">
+          {enlace}
+        </p>
+      )}
+    </section>
   );
 }
 

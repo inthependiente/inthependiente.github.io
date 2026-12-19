@@ -11,8 +11,10 @@ export interface LinkParams {
   token: string | null;
   /** Link personal actual: /movil/?c=K7P2QX9 */
   codigo: string | null;
-  /** Link de cliente: información general, sin confirmación ni datos personales. */
+  /** Link de cliente: solo lectura, sin confirmación ni datos personales. */
   cliente: boolean;
+  /** Link general para compartir con terceros: mismo comportamiento que el de cliente, pero separado. */
+  general: boolean;
 }
 
 const VALORES_SI = new Set(['1', 'true', 'si', 'sí', 'yes']);
@@ -20,8 +22,9 @@ const VALORES_SI = new Set(['1', 'true', 'si', 'sí', 'yes']);
 /**
  * Lee los parámetros del link:
  *   /movil/?c=K7P2QX9                    → código corto (identifica persona y llamado)
- *   /movil/?id=12&i=ABCDEFGHJK           → link general nuevo (identidad pública)
- *   /movil/?id=12&i=ABCDEFGHJK&cliente=1 → link de cliente nuevo
+ *   /movil/?id=12&i=ABCDEFGHJK           → link general para el crew (identidad pública)
+ *   /movil/?id=12&i=ABCDEFGHJK&cliente=1 → link de cliente
+ *   /movil/?id=12&i=ABCDEFGHJK&general=1 → link general para compartir con terceros
  *   /movil/?id=12&t=<uuid>               → formato anterior, sigue soportado
  *   /movil/?id=12                        → link general antiguo (se verifica en línea)
  */
@@ -32,19 +35,25 @@ export function readLinkParams(search = window.location.search): LinkParams {
   const rawToken = (params.get('t') ?? params.get('token') ?? '').trim().toLowerCase();
   const rawCodigo = (params.get('c') ?? params.get('codigo') ?? '').trim().toUpperCase();
   const rawIdentidad = (params.get('i') ?? params.get('identidad') ?? '').trim().toUpperCase();
+  const vista = (params.get('vista') ?? params.get('modo') ?? '').trim().toLowerCase();
 
-  // `?cliente=1` o `?vista=cliente`. En este modo se ignoran las credenciales
-  // personales: un link de cliente nunca confirma ni registra accesos.
+  // `?cliente=1` o `?vista=cliente`; `?general=1` o `?vista=general`. Ambos son
+  // modos de solo lectura y se ignoran las credenciales personales: nunca
+  // confirman ni registran accesos. Si vinieran los dos, manda el de cliente.
   const cliente =
-    VALORES_SI.has((params.get('cliente') ?? '').trim().toLowerCase()) ||
-    (params.get('vista') ?? params.get('modo') ?? '').trim().toLowerCase() === 'cliente';
+    VALORES_SI.has((params.get('cliente') ?? '').trim().toLowerCase()) || vista === 'cliente';
+  const general =
+    !cliente &&
+    (VALORES_SI.has((params.get('general') ?? '').trim().toLowerCase()) || vista === 'general');
+  const soloLectura = cliente || general;
 
   return {
     llamadoId: Number.isFinite(id) && id > 0 ? id : Number.NaN,
     identidad: IDENTIDAD_RE.test(rawIdentidad) ? rawIdentidad : null,
-    token: cliente ? null : UUID_RE.test(rawToken) ? rawToken : null,
-    codigo: cliente ? null : CODIGO_RE.test(rawCodigo) ? rawCodigo : null,
+    token: soloLectura ? null : UUID_RE.test(rawToken) ? rawToken : null,
+    codigo: soloLectura ? null : CODIGO_RE.test(rawCodigo) ? rawCodigo : null,
     cliente,
+    general,
   };
 }
 

@@ -18,6 +18,7 @@ import PlanRodajeScreen from './screens/PlanRodajeScreen';
 import StoryboardScreen from './screens/StoryboardScreen';
 
 const params = readLinkParams();
+const soloLectura = params.cliente || params.general;
 
 export default function App() {
   const { tab, id, genteTab } = useRoute();
@@ -58,7 +59,7 @@ export default function App() {
         <LlamadoScreen
           data={data}
           acceso={acceso}
-          esCliente={params.cliente}
+          soloLectura={soloLectura}
           guardadoEn={guardadoEn}
           datosFrescos={fresco}
           error={error}
@@ -83,7 +84,7 @@ export default function App() {
             : tab === 'storyboard'
               ? 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1rem)'
             : tab === 'llamado'
-              ? params.cliente
+              ? soloLectura
                 ? 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.5rem)'
                 : 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 7.5rem)'
               : 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.5rem)',

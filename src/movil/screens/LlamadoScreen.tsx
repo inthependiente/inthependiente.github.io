@@ -39,8 +39,8 @@ import { useOnline } from '../lib/online';
 interface Props {
   data: LlamadoData;
   acceso: Acceso;
-  /** Link de cliente: información general, sin confirmación. */
-  esCliente?: boolean;
+  /** Links de cliente o general para compartir: solo lectura, sin confirmación. */
+  soloLectura?: boolean;
   guardadoEn: number | null;
   /** Los datos vienen del servidor en esta sesión, no del respaldo sin conexión. */
   datosFrescos: boolean;
@@ -57,7 +57,7 @@ interface AvisoCalendario {
 export default function LlamadoScreen({
   data,
   acceso,
-  esCliente = false,
+  soloLectura = false,
   guardadoEn,
   datosFrescos,
   error,
@@ -95,17 +95,18 @@ export default function LlamadoScreen({
     setVersionCalendario((valor) => valor + 1);
   };
 
-  // El link personal usa la hora de la persona identificada; el de cliente, el
-  // `horario_loc` del primer contacto de cliente_agencia. El general no personaliza.
+  // El link personal usa la hora de la persona identificada; los de solo
+  // lectura (cliente y general para compartir), el `horario_loc` del primer
+  // contacto de cliente_agencia. El general para el crew no personaliza.
   const personalizado = useMemo(() => {
-    if (esCliente) return horaCliente(data.clientes, llamado.llamado_hora);
+    if (soloLectura) return horaCliente(data.clientes, llamado.llamado_hora);
     if (!confirmacion.persona || confirmacion.credencialReconocida === false) {
       return null;
     }
 
     return horaPersonalizada(data.crew, confirmacion.persona, llamado.llamado_hora);
   }, [
-    esCliente,
+    soloLectura,
     data.clientes,
     data.crew,
     confirmacion.persona,
@@ -114,7 +115,7 @@ export default function LlamadoScreen({
   ]);
 
   const mostrarAvisoToken =
-    !esCliente &&
+    !soloLectura &&
     confirmacion.credencialReconocida === false &&
     Number.isFinite(confirmacion.llamadoId as number) &&
     confirmacion.estado !== 'validando' &&
@@ -191,7 +192,7 @@ export default function LlamadoScreen({
         {online && error && <BannerActualizacion onRetry={recargar} />}
 
         <CabeceraLlamado llamado={llamado} />
-        <TarjetaHorario llamado={llamado} personalizado={personalizado} esCliente={esCliente} />
+        <TarjetaHorario llamado={llamado} personalizado={personalizado} soloLectura={soloLectura} />
         <TarjetaClima clima={clima} cargando={cargandoClima} nota={llamado.lluvia_c} />
         <TarjetaNotas notas={llamado.notas} />
         <TarjetaComidas llamado={llamado} />
@@ -208,7 +209,7 @@ export default function LlamadoScreen({
 
       </div>
 
-      {!esCliente && (
+      {!soloLectura && (
         <>
           <div
             className="fixed inset-x-0 z-30"
@@ -321,12 +322,12 @@ function Logo({
 function TarjetaHorario({
   llamado,
   personalizado,
-  esCliente,
+  soloLectura,
 }: {
   llamado: Llamado;
   personalizado: { nombre: string; hora: string | null } | null;
-  /** En el link de cliente la hora es propia, pero el título sigue siendo general. */
-  esCliente: boolean;
+  /** En los links de cliente y general para compartir la hora es propia, pero el título sigue siendo general. */
+  soloLectura: boolean;
 }) {
   const hora = personalizado ? personalizado.hora : normalizarHora(llamado.llamado_hora);
   const fecha = formatFechaLarga(llamado.fecha);
@@ -336,7 +337,7 @@ function TarjetaHorario({
     <section className="mt-3 overflow-hidden rounded-xl border border-hairline bg-surface">
       <div className="flex flex-col items-center px-4 pb-3.5 pt-3.5 text-center">
         <p className="text-balance text-[10px] font-semibold uppercase tracking-[0.16em] text-content-muted">
-          {personalizado && !esCliente
+          {personalizado && !soloLectura
             ? `${personalizado.nombre}, tu hora de llamado es:`
             : 'Hora de llamado'}
         </p>

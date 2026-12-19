@@ -11,7 +11,8 @@ export interface HoraPersonalizada {
  *
  * Mantiene la misma prioridad que el panel de invitaciones:
  * `crew_llamado.hora_llamado` → `crew.llamado_hora` → hora general del llamado.
- * Devuelve `null` cuando no hay persona identificada (link general o de cliente).
+ * Devuelve `null` cuando no hay persona identificada (link general del crew,
+ * de cliente o general para compartir).
  */
 export function horaPersonalizada(
   crew: CrewLlamado[],
@@ -32,8 +33,9 @@ export function horaPersonalizada(
 }
 
 /**
- * Hora de llamado del link de cliente: la primera fila de `cliente_agencia`
- * del llamado aporta su `horario_loc`; si no la define, se usa la general.
+ * Hora de llamado de los links de solo lectura (cliente y general para
+ * compartir): la primera fila de `cliente_agencia` del llamado aporta su
+ * `horario_loc`; si no la define, se usa la general.
  */
 export function horaCliente(
   clientes: ClienteAgencia[] | null | undefined,
