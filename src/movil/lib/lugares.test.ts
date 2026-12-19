@@ -13,11 +13,18 @@ const locacion = (id: number, nombre: string): Locacion => ({
   hospitales: null,
 });
 
-const escena = (id: number, orden: number, loc: Locacion | null, hora: string | null = null): Escena => ({
+const escena = (
+  id: number,
+  orden: number,
+  loc: Locacion | null,
+  hora: string | null = null,
+  horaLlegada: string | null = null,
+): Escena => ({
   id,
   orden,
   escena: `Escena ${id}`,
   hora,
+  hora_llegada: horaLlegada,
   descripcion: null,
   cast_nombres: null,
   int_ext: null,
@@ -182,6 +189,7 @@ test('la productora se muestra sin hora aunque el llamado tenga hora general', (
 
   assert.ok(productora);
   assert.equal(productora.primeraHora, null);
+  assert.equal(productora.primeraHoraLlegada, null);
 });
 
 test('cada locación usa su primer horario RTS según el orden de las escenas', () => {
@@ -202,5 +210,51 @@ test('cada locación usa su primer horario RTS según el orden de las escenas', 
 
   const porTitulo = new Map(puntos.map((punto) => [punto.titulo, punto]));
   assert.equal(porTitulo.get('Casa')?.primeraHora, '09:05');
+  assert.equal(porTitulo.get('Casa')?.primeraHoraLlegada, null);
   assert.equal(porTitulo.get('Plaza')?.primeraHora, null);
+});
+
+test('llegada/armado y RTS se calculan por separado en cada locación', () => {
+  const casa = locacion(1, 'Casa');
+  const plaza = locacion(2, 'Plaza');
+
+  const puntos = buildPuntos(
+    llamadoData({
+      ciudad: 'Santa Cruz',
+      escenas: [
+        escena(30, 3, casa, '16:00', '15:30'),
+        escena(10, 1, casa, null, null),
+        escena(20, 2, casa, '9:05am', '7:15 am'),
+        escena(40, 4, plaza, '11:00', null),
+      ],
+    }),
+  );
+
+  const porTitulo = new Map(puntos.map((punto) => [punto.titulo, punto]));
+  assert.equal(porTitulo.get('Casa')?.primeraHora, '09:05');
+  assert.equal(porTitulo.get('Casa')?.primeraHoraLlegada, '07:15');
+  // La plaza solo tiene RTS: no se usa como llegada/armado.
+  assert.equal(porTitulo.get('Plaza')?.primeraHora, '11:00');
+  assert.equal(porTitulo.get('Plaza')?.primeraHoraLlegada, null);
+});
+
+test('una locación con solo llegada/armado no inventa RTS y admite escenas sin la columna', () => {
+  const bodega = locacion(3, 'Bodega');
+  const oficina = locacion(4, 'Oficina');
+
+  const puntos = buildPuntos(
+    llamadoData({
+      ciudad: 'Santa Cruz',
+      escenas: [
+        escena(50, 5, bodega, null, '06:45'),
+        { ...escena(60, 6, oficina, '10:00'), hora_llegada: undefined },
+      ],
+    }),
+  );
+
+  const porTitulo = new Map(puntos.map((punto) => [punto.titulo, punto]));
+  assert.equal(porTitulo.get('Bodega')?.primeraHoraLlegada, '06:45');
+  assert.equal(porTitulo.get('Bodega')?.primeraHora, null);
+  assert.equal(porTitulo.get('Oficina')?.primeraHora, '10:00');
+  assert.equal(porTitulo.get('Oficina')?.primeraHoraLlegada, null);
 });

@@ -334,6 +334,11 @@ Aplicar `supabase/migrations/20261109120000_movil_llamados.sql`,
 La migración de locaciones agrega `lat`, `lng`, `coord_fuente` y `coord_actualizado_en` a
 `locaciones` y `proyectos` (nullable, con rango validado).
 
+La migración `supabase/migrations/20261219120000_escenas_hora_llegada.sql` agrega
+`escenas.hora_llegada` (texto, nullable) para la hora de llegada/armado por escena, previa al
+horario RTS (`escenas.hora`). Debe aplicarse antes de publicar la app móvil, porque su consulta
+de escenas ya selecciona esa columna. `public/llamado.html` no la muestra ni la modifica.
+
 Las tablas quedan cerradas a `anon`: toda escritura pasa por las funciones
 `SECURITY DEFINER`, que validan el token. Sin la migración aplicada la app funciona en
 modo lectura y el botón Confirmar avisa que la confirmación aún no está habilitada.
@@ -377,11 +382,16 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
       dispositivo) y el desvío se mide contra el **fin planificado** de la toma activa.
 - **Locaciones**: mapa Leaflet + OpenStreetMap con los puntos del día y lista con dirección,
   hora y centro médico cercano. Foto del comportamiento:
-  - **Horas**: la productora se muestra sin hora. Cada locación muestra su primer horario RTS
-    (`escenas.hora`, campo «Horario Escena RTS» del panel, normalizado) según el orden de las
-    escenas, precedido por el indicador **Ready to shoot**, que se abrevia a **RTS** cuando la
-    lista o el detalle son angostos. Si ninguna escena de la locación tiene hora, no se muestra
-    hora ni indicador.
+  - **Horas**: la productora se muestra sin hora. Cada locación muestra dos horas
+    independientes, normalizadas y tomadas de sus escenas en orden de rodaje:
+    - **Llegada/Armado** (`escenas.hora_llegada`, campo «Llegada / Armado» del formulario de
+      escenas): la primera no nula. Se muestra como indicador `Llegada/Armado 07:30` en la lista
+      y `Llegada/Armado · 07:30 hrs` en el detalle.
+    - **Ready to shoot** (`escenas.hora`, campo «Horario Escena RTS»): la primera no nula.
+      Lleva el indicador **Ready to shoot**, que se abrevia a **RTS** cuando la lista o el
+      detalle son angostos.
+    Una hora no reemplaza a la otra: si la locación solo tiene una, se muestra solo esa; si
+    ninguna escena tiene horas, no se muestra hora ni indicador.
   - **Qué locaciones aparecen**: solo las enlazadas al llamado en la tabla `escenas`
     (`escenas.locacion_id`), sin repetir y numeradas en orden de escenas. Una locación que solo
     figura en el PDR (`shotlist.locacion_id`) no se incluye en esta sección.

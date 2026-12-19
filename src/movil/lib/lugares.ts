@@ -25,6 +25,12 @@ export interface Punto {
    * el orden de las escenas. La productora no tiene hora.
    */
   primeraHora: string | null;
+  /**
+   * Primera hora de llegada/armado (`escenas.hora_llegada`) de una escena en
+   * esta locación, según el orden de las escenas. Se calcula aparte del RTS:
+   * una no reemplaza a la otra. La productora no tiene hora.
+   */
+  primeraHoraLlegada: string | null;
 }
 
 export const tieneCoordenadas = (punto: Punto): punto is Punto & { lat: number; lng: number } =>
@@ -66,6 +72,7 @@ export function buildPuntos(data: LlamadoData): Punto[] {
       hospital: null,
       usos: [],
       primeraHora: null,
+      primeraHoraLlegada: null,
     });
   }
 
@@ -83,12 +90,15 @@ export function buildPuntos(data: LlamadoData): Punto[] {
   orden.forEach((id, indice) => {
     const locacion = locaciones.get(id)!;
 
-    const usosEscena = escenasOrdenadas
-      .filter((escena) => escena.locacion_id === id)
-      .map((escena) => ({
-        escena: escena.escena?.trim() || escena.descripcion?.trim() || 'Escena',
-        hora: normalizarHora(escena.hora),
-      }));
+    const escenasDeLocacion = escenasOrdenadas.filter((escena) => escena.locacion_id === id);
+    const usosEscena = escenasDeLocacion.map((escena) => ({
+      escena: escena.escena?.trim() || escena.descripcion?.trim() || 'Escena',
+      hora: normalizarHora(escena.hora),
+    }));
+    const primeraHoraLlegada =
+      escenasDeLocacion
+        .map((escena) => normalizarHora(escena.hora_llegada))
+        .find((hora): hora is string => Boolean(hora)) ?? null;
 
     puntos.push({
       key: `locacion-${id}`,
@@ -108,6 +118,7 @@ export function buildPuntos(data: LlamadoData): Punto[] {
         : null,
       usos: usosEscena,
       primeraHora: usosEscena.find((uso) => uso.hora)?.hora ?? null,
+      primeraHoraLlegada,
     });
   });
 

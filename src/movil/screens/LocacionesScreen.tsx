@@ -3,6 +3,7 @@ import {
   Clock,
   Cross,
   ExternalLink,
+  Hammer,
   Loader2,
   Maximize2,
   Minimize2,
@@ -252,29 +253,39 @@ function FilaPunto({
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight text-content">
-            {punto.titulo}
-          </span>
-          {!esProductora && punto.primeraHora && (
-            <span
-              title={`Horario Ready to shoot (RTS): ${punto.primeraHora} hrs`}
-              className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-brand-border bg-brand-subtle px-1.5 py-0.5 text-[10px] font-semibold leading-none text-brand-content"
-            >
-              <EtiquetaRts variante="lista" />
-            </span>
-          )}
-          {punto.primeraHora && (
-            <span className="shrink-0 font-mono text-[11px] font-semibold text-content-secondary">
-              {punto.primeraHora}
-            </span>
-          )}
+        <span className="block truncate text-[13px] font-semibold leading-tight text-content">
+          {punto.titulo}
         </span>
 
         <span className="mt-0.5 block truncate text-[11px] leading-snug text-content-muted">
           {esProductora ? 'Salida · ' : ''}
           {punto.direccion ?? 'Sin dirección registrada'}
         </span>
+
+        {!esProductora && (punto.primeraHoraLlegada || punto.primeraHora) && (
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {punto.primeraHoraLlegada && (
+              <span
+                title={`Hora de llegada/armado: ${punto.primeraHoraLlegada} hrs`}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] font-medium leading-none text-content-secondary"
+              >
+                <span>Llegada/Armado</span>
+                <span className="font-mono font-semibold text-content">
+                  {punto.primeraHoraLlegada}
+                </span>
+              </span>
+            )}
+            {punto.primeraHora && (
+              <span
+                title={`Horario Ready to shoot (RTS): ${punto.primeraHora} hrs`}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-brand-border bg-brand-subtle px-1.5 py-0.5 text-[10px] font-semibold leading-none text-brand-content"
+              >
+                <EtiquetaRts variante="lista" />
+                <span className="font-mono">{punto.primeraHora}</span>
+              </span>
+            )}
+          </span>
+        )}
 
         {punto.hospital && (
           <span className="mt-1 flex items-center gap-1 text-[10px] leading-snug text-info-content">
@@ -375,6 +386,13 @@ function DetallePunto({
             <Chip tono="aviso">
               <TriangleAlert className="h-3 w-3" />
               Sin coordenadas
+            </Chip>
+          )}
+
+          {punto.primeraHoraLlegada && (
+            <Chip titulo={`Hora de llegada/armado: ${punto.primeraHoraLlegada} hrs`}>
+              <Hammer className="h-3 w-3" />
+              <span>Llegada/Armado · {punto.primeraHoraLlegada} hrs</span>
             </Chip>
           )}
 

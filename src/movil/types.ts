@@ -86,7 +86,10 @@ export interface Escena {
   id: number;
   orden: number | null;
   escena: string | null;
+  /** Horario RTS (Ready to shoot) de la escena. */
   hora: string | null;
+  /** Hora de llegada/armado a la locación (previa al RTS). */
+  hora_llegada?: string | null;
   descripcion: string | null;
   cast_nombres: string | null;
   int_ext: string | null;

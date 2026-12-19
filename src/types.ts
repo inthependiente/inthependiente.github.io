@@ -55,6 +55,8 @@ export interface Escenas {
   orden: number;
   escena?: string;
   hora?: string;
+  /** Hora de llegada/armado a la locación (previa al horario RTS de `hora`). */
+  hora_llegada?: string;
   descripcion?: string;
   cast_nombres?: string;
   int_ext?: string;

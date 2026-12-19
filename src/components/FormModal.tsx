@@ -996,6 +996,17 @@ export default function FormModal({
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold text-content-muted uppercase mb-1">Llegada / Armado</label>
+                  <input
+                    type="text"
+                    name="hora_llegada"
+                    value={formValues.hora_llegada || ""}
+                    onChange={handleChange}
+                    className="w-full border border-hairline-strong rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-brand focus:outline-hidden"
+                    placeholder="Ej: 07:30"
+                  />
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-content-muted uppercase mb-1">Locación Asociada</label>
                   <select
                     name="locacion_id"

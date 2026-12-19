@@ -31,7 +31,7 @@ const CAMPOS_LOCACION =
   'id, locacion, direccion_loc, url_loc, lat, lng, hospitales(id, hospital, direccion_hosp, ubicacion_hosp)';
 
 const CAMPOS_ESCENAS =
-  `id, orden, escena, hora, descripcion, cast_nombres, int_ext, d_n, locacion_id, locaciones(${CAMPOS_LOCACION})`;
+  `id, orden, escena, hora, hora_llegada, descripcion, cast_nombres, int_ext, d_n, locacion_id, locaciones(${CAMPOS_LOCACION})`;
 
 const CAMPOS_PDR =
   `id, orden, duracion_min, status, inicio_reg, shotlist(id, esc, plano, descripcion, cast_ids, notas, referencia_urls, locacion_id, locaciones(${CAMPOS_LOCACION}))`;
