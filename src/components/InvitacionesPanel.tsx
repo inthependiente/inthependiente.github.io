@@ -411,7 +411,7 @@ export default function InvitacionesPanel({
 
         <TarjetaEnlace
           etiqueta="Link general"
-          descripcion="Para compartir con personas que no son del equipo ni clientes. Tiene la misma información y funcionamiento que el link para clientes, sin el botón de confirmar ni datos personales del crew."
+          descripcion="Para compartir con personas que no son del equipo ni clientes. Igual que el link para clientes (solo lectura, sin el botón de confirmar ni datos personales del crew), pero muestra la hora general del llamado."
           enlace={enlaceGeneral}
           copiado={copiadoGeneral}
           tituloCopiar="Copiar link general"

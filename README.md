@@ -68,9 +68,11 @@ En el link personal la tarjeta de horario reemplaza «Hora de llamado» por
 (`crew_llamado.hora_llamado`, luego `crew.llamado_hora`, luego la general). El link general
 para el crew mantiene el encabezado y la hora generales.
 
-En los **links de cliente y general para compartir** la tarjeta mantiene el título «Hora de
-llamado», pero toma el `horario_loc` de la **primera fila de `cliente_agencia`** del llamado
-(ordenada por `id`); si esa fila no define horario, cae a la hora general.
+En el **link de cliente** la tarjeta mantiene el título «Hora de llamado», pero toma el
+`horario_loc` de la **primera fila de `cliente_agencia`** del llamado (ordenada por `id`); si
+esa fila no define horario, cae a la hora general. El **link general para compartir** mantiene
+el título y la **hora general del llamado** (`llamados.llamado_hora`), igual que el link
+general para el crew.
 
 Los **links de cliente y general para compartir** se copian desde el panel de invitaciones y
 siempre llevan `id` e `identidad`; si además traen un código o token, se ignoran, así que nunca
@@ -129,8 +131,9 @@ de Llamados y muestra:
   `cliente_agencia`) sin el botón de confirmar.
 - **Link general**: botón para copiar `/movil/?id=<llamado>&i=<identidad>&general=1`, pensado
   para compartir con personas que no son del equipo ni clientes. Tiene la misma información y
-  funcionamiento que el link para clientes (solo lectura, con el `horario_loc` del primer
-  contacto de `cliente_agencia`, sin botón de confirmar), pero se copia por separado.
+  funcionamiento que el link para clientes (solo lectura, sin botón de confirmar), pero se copia
+  por separado y muestra la hora general del llamado en lugar del `horario_loc` del contacto de
+  `cliente_agencia`.
 
 Todo pasa por las RPC `admin_generar_invitaciones(llamado)` y `admin_panel_invitaciones(llamado)`,
 que exigen rol `authenticated`: la anon key no puede leer tokens ni respuestas.
@@ -339,9 +342,9 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
 
 - **Llamado**: cabecera con logos y colores de campaña, `lugar_llamado`, hora grande (personalizada
   con el nombre de la persona en un link personal y con el `horario_loc` del primer contacto de
-  `cliente_agencia` en los links de cliente y general para compartir), fecha/D de D, clima de
-  Open-Meteo, comidas, notas y la barra de confirmación (ausente en los links de cliente y
-  general para compartir).
+  `cliente_agencia` en el link de cliente; el link general para compartir muestra la hora general
+  del llamado), fecha/D de D, clima de Open-Meteo, comidas, notas y la barra de confirmación
+  (ausente en los links de cliente y general para compartir).
 - **Plan de rodaje**: cronograma calculado sumando `pdr.duracion_min` desde la hora de llamado
   (misma lógica que el PDF). Cada plano es una tarjeta con la hora, los distintivos `ESC` y
   `PLANO` (mismo estilo ambos), la descripción y, en una fila inferior a dos columnas, locación,

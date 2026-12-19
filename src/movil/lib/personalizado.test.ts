@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ClienteAgencia, CrewLlamado } from '../types';
-import { horaCliente, horaPersonalizada } from './personalizado';
+import { horaCliente, horaDeLink, horaPersonalizada } from './personalizado';
 
 const crew: CrewLlamado[] = [
   {
@@ -121,4 +121,36 @@ test('el link de cliente cae a la hora general si el primer contacto no tiene ho
   });
   assert.deepEqual(horaCliente([], '7:00'), null);
   assert.deepEqual(horaCliente(null, '7:00'), null);
+});
+
+test('el link general para compartir usa la hora general y no el horario del cliente', () => {
+  assert.equal(
+    horaDeLink('general', {
+      clientes,
+      crew,
+      persona: { crewId: 7, nombre: 'Daniela Rojas' },
+      credencialReconocida: true,
+      horaGeneral: '8:15am',
+    }),
+    null,
+  );
+});
+
+test('el link de cliente sí usa el horario_loc del primer contacto', () => {
+  assert.deepEqual(horaDeLink('cliente', { clientes, horaGeneral: '8:15am' }), {
+    nombre: 'Felipe Martínez',
+    hora: '10:00',
+  });
+});
+
+test('el link personal mantiene su hora propia', () => {
+  assert.deepEqual(
+    horaDeLink('personal', {
+      crew,
+      persona: { crewId: 7, nombre: 'Daniela Rojas' },
+      credencialReconocida: true,
+      horaGeneral: '8:15am',
+    }),
+    { nombre: 'Daniela Rojas', hora: '06:15' },
+  );
 });

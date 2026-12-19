@@ -6,6 +6,17 @@ export interface HoraPersonalizada {
   hora: string | null;
 }
 
+/** Tipo de link abierto, según cómo debe resolverse la hora de llamado. */
+export type ModoHora = 'personal' | 'cliente' | 'general';
+
+export interface FuentesHora {
+  clientes?: ClienteAgencia[] | null;
+  crew?: CrewLlamado[];
+  persona?: Persona | null;
+  credencialReconocida?: boolean | null;
+  horaGeneral?: string | null;
+}
+
 /**
  * Hora de llamado de la persona dueña de un link personal.
  *
@@ -33,9 +44,8 @@ export function horaPersonalizada(
 }
 
 /**
- * Hora de llamado de los links de solo lectura (cliente y general para
- * compartir): la primera fila de `cliente_agencia` del llamado aporta su
- * `horario_loc`; si no la define, se usa la general.
+ * Hora de llamado del link de cliente: la primera fila de `cliente_agencia`
+ * del llamado aporta su `horario_loc`; si no la define, se usa la general.
  */
 export function horaCliente(
   clientes: ClienteAgencia[] | null | undefined,
@@ -48,4 +58,18 @@ export function horaCliente(
     nombre: (fila.nombre ?? '').trim(),
     hora: normalizarHora(fila.horario_loc) ?? normalizarHora(horaGeneral),
   };
+}
+
+/**
+ * Hora personalizada de la tarjeta según el link abierto:
+ * - personal: la hora propia de la persona identificada (o null si no la hay).
+ * - cliente: el `horario_loc` del primer contacto de cliente_agencia (o la general).
+ * - general (para el crew o para compartir): null → hora general del llamado.
+ */
+export function horaDeLink(modo: ModoHora, fuentes: FuentesHora): HoraPersonalizada | null {
+  if (modo === 'cliente') return horaCliente(fuentes.clientes, fuentes.horaGeneral);
+  if (modo === 'general') return null;
+  if (!fuentes.persona || fuentes.credencialReconocida === false) return null;
+
+  return horaPersonalizada(fuentes.crew ?? [], fuentes.persona, fuentes.horaGeneral);
 }

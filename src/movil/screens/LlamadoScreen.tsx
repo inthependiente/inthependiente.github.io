@@ -33,7 +33,7 @@ import {
 } from '../lib/calendar';
 import { colorSeguro, estiloBloqueCampana } from '../lib/color';
 import { formatFechaHoraDeIso, formatFechaLarga, iniciales, normalizarHora, slug } from '../lib/format';
-import { horaCliente, horaPersonalizada } from '../lib/personalizado';
+import { horaDeLink } from '../lib/personalizado';
 import { useOnline } from '../lib/online';
 
 interface Props {
@@ -41,6 +41,8 @@ interface Props {
   acceso: Acceso;
   /** Links de cliente o general para compartir: solo lectura, sin confirmación. */
   soloLectura?: boolean;
+  /** Link de cliente: muestra el horario del primer contacto de cliente_agencia. */
+  esCliente?: boolean;
   guardadoEn: number | null;
   /** Los datos vienen del servidor en esta sesión, no del respaldo sin conexión. */
   datosFrescos: boolean;
@@ -58,6 +60,7 @@ export default function LlamadoScreen({
   data,
   acceso,
   soloLectura = false,
+  esCliente = false,
   guardadoEn,
   datosFrescos,
   error,
@@ -95,24 +98,28 @@ export default function LlamadoScreen({
     setVersionCalendario((valor) => valor + 1);
   };
 
-  // El link personal usa la hora de la persona identificada; los de solo
-  // lectura (cliente y general para compartir), el `horario_loc` del primer
-  // contacto de cliente_agencia. El general para el crew no personaliza.
-  const personalizado = useMemo(() => {
-    if (soloLectura) return horaCliente(data.clientes, llamado.llamado_hora);
-    if (!confirmacion.persona || confirmacion.credencialReconocida === false) {
-      return null;
-    }
-
-    return horaPersonalizada(data.crew, confirmacion.persona, llamado.llamado_hora);
-  }, [
-    soloLectura,
-    data.clientes,
-    data.crew,
-    confirmacion.persona,
-    confirmacion.credencialReconocida,
-    llamado.llamado_hora,
-  ]);
+  // El link personal usa la hora de la persona identificada; el de cliente, el
+  // `horario_loc` del primer contacto de cliente_agencia. El link general para
+  // compartir (igual que el general del crew) usa la hora general del llamado.
+  const modoHora = esCliente ? 'cliente' : soloLectura ? 'general' : 'personal';
+  const personalizado = useMemo(
+    () =>
+      horaDeLink(modoHora, {
+        clientes: data.clientes,
+        crew: data.crew,
+        persona: confirmacion.persona,
+        credencialReconocida: confirmacion.credencialReconocida,
+        horaGeneral: llamado.llamado_hora,
+      }),
+    [
+      modoHora,
+      data.clientes,
+      data.crew,
+      confirmacion.persona,
+      confirmacion.credencialReconocida,
+      llamado.llamado_hora,
+    ],
+  );
 
   const mostrarAvisoToken =
     !soloLectura &&

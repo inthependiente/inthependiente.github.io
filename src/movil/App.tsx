@@ -60,6 +60,7 @@ export default function App() {
           data={data}
           acceso={acceso}
           soloLectura={soloLectura}
+          esCliente={params.cliente}
           guardadoEn={guardadoEn}
           datosFrescos={fresco}
           error={error}
