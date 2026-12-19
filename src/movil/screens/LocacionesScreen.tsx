@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Clock,
   Cross,
   ExternalLink,
   Loader2,
-  MapPin,
   Maximize2,
   Minimize2,
   Navigation,
@@ -153,7 +153,7 @@ export default function LocacionesScreen({ data }: { data: LlamadoData }) {
       </div>
 
       {listaVisible && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-hairline bg-canvas">
+        <div className="@container flex min-h-0 flex-1 flex-col border-t border-hairline bg-canvas">
           <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-content-muted">
               Ruta del día · {cantidadLocaciones} {cantidadLocaciones === 1 ? 'locación' : 'locaciones'}
@@ -252,10 +252,18 @@ function FilaPunto({
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1.5">
+        <span className="flex items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight text-content">
             {punto.titulo}
           </span>
+          {!esProductora && punto.primeraHora && (
+            <span
+              title={`Horario Ready to shoot (RTS): ${punto.primeraHora} hrs`}
+              className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-brand-border bg-brand-subtle px-1.5 py-0.5 text-[10px] font-semibold leading-none text-brand-content"
+            >
+              <EtiquetaRts variante="lista" />
+            </span>
+          )}
           {punto.primeraHora && (
             <span className="shrink-0 font-mono text-[11px] font-semibold text-content-secondary">
               {punto.primeraHora}
@@ -316,7 +324,7 @@ function DetallePunto({
 
   return (
     <div className="absolute inset-x-0 bottom-3.5 z-[450] px-2 pb-2">
-      <div className="rise-in overflow-hidden rounded-xl border border-hairline bg-elevated/97 shadow-lg backdrop-blur">
+      <div className="@container rise-in overflow-hidden rounded-xl border border-hairline bg-elevated/97 shadow-lg backdrop-blur">
         <div className="flex items-start gap-2 px-3 pb-1.5 pt-2.5">
           <span
             className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
@@ -371,9 +379,13 @@ function DetallePunto({
           )}
 
           {punto.primeraHora && (
-            <Chip>
-              <MapPin className="h-3 w-3" />
-              {punto.primeraHora} hrs
+            <Chip
+              tono="marca"
+              titulo={`Horario Ready to shoot (RTS): ${punto.primeraHora} hrs`}
+            >
+              <Clock className="h-3 w-3" />
+              <EtiquetaRts variante="detalle" />
+              <span>· {punto.primeraHora} hrs</span>
             </Chip>
           )}
 
@@ -453,19 +465,49 @@ function DetallePunto({
   );
 }
 
-function Chip({ children, tono }: { children: React.ReactNode; tono?: 'info' | 'aviso' }) {
+function Chip({
+  children,
+  tono,
+  titulo,
+}: {
+  children: React.ReactNode;
+  tono?: 'info' | 'aviso' | 'marca';
+  titulo?: string;
+}) {
   const clases =
     tono === 'info'
       ? 'border-info-border bg-info-subtle text-info-content'
       : tono === 'aviso'
         ? 'border-warning-border bg-warning-subtle text-warning-content'
-        : 'border-hairline bg-subtle text-content-muted';
+        : tono === 'marca'
+          ? 'border-brand-border bg-brand-subtle text-brand-content'
+          : 'border-hairline bg-subtle text-content-muted';
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${clases}`}
+      title={titulo}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] ${
+        tono === 'marca' ? 'font-semibold' : 'font-medium'
+      } ${clases}`}
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * Texto del indicador RTS: «Ready to shoot» cuando el contenedor (`@container`)
+ * tiene espacio y la sigla «RTS» cuando es angosto.
+ */
+function EtiquetaRts({ variante }: { variante: 'lista' | 'detalle' }) {
+  const abreviada = variante === 'lista' ? '@min-[420px]:hidden' : '@min-[380px]:hidden';
+  const completa =
+    variante === 'lista' ? 'hidden @min-[420px]:inline' : 'hidden @min-[380px]:inline';
+
+  return (
+    <>
+      <span className={abreviada}>RTS</span>
+      <span className={completa}>Ready to shoot</span>
+    </>
   );
 }

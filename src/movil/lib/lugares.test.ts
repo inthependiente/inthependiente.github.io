@@ -13,11 +13,11 @@ const locacion = (id: number, nombre: string): Locacion => ({
   hospitales: null,
 });
 
-const escena = (id: number, orden: number, loc: Locacion | null): Escena => ({
+const escena = (id: number, orden: number, loc: Locacion | null, hora: string | null = null): Escena => ({
   id,
   orden,
   escena: `Escena ${id}`,
-  hora: null,
+  hora,
   descripcion: null,
   cast_nombres: null,
   int_ext: null,
@@ -174,4 +174,33 @@ test('oculta la productora cuando la ciudad no es Santa Cruz', () => {
       `ciudad: ${String(ciudad)}`,
     );
   }
+});
+
+test('la productora se muestra sin hora aunque el llamado tenga hora general', () => {
+  const puntos = buildPuntos(llamadoData({ ciudad: 'Santa Cruz' }));
+  const productora = puntos.find((punto) => punto.tipo === 'productora');
+
+  assert.ok(productora);
+  assert.equal(productora.primeraHora, null);
+});
+
+test('cada locación usa su primer horario RTS según el orden de las escenas', () => {
+  const casa = locacion(1, 'Casa');
+  const plaza = locacion(2, 'Plaza');
+
+  const puntos = buildPuntos(
+    llamadoData({
+      ciudad: 'Santa Cruz',
+      escenas: [
+        escena(30, 3, casa, '16:00'),
+        escena(10, 1, casa, null),
+        escena(20, 2, casa, '9:05am'),
+        escena(40, 4, plaza, null),
+      ],
+    }),
+  );
+
+  const porTitulo = new Map(puntos.map((punto) => [punto.titulo, punto]));
+  assert.equal(porTitulo.get('Casa')?.primeraHora, '09:05');
+  assert.equal(porTitulo.get('Plaza')?.primeraHora, null);
 });

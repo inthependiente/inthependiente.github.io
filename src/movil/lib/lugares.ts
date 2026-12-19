@@ -20,6 +20,10 @@ export interface Punto {
   } | null;
   /** Escenas y horarios en los que se usa esta locación durante el día. */
   usos: { escena: string; hora: string | null }[];
+  /**
+   * Primer horario RTS (Ready to shoot) de una escena en esta locación, según
+   * el orden de las escenas. La productora no tiene hora.
+   */
   primeraHora: string | null;
 }
 
@@ -61,7 +65,7 @@ export function buildPuntos(data: LlamadoData): Punto[] {
       url: proyecto?.map_productora ?? null,
       hospital: null,
       usos: [],
-      primeraHora: normalizarHora(data.llamado.llamado_hora),
+      primeraHora: null,
     });
   }
 

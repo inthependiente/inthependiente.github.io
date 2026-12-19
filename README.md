@@ -377,6 +377,11 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
       dispositivo) y el desvío se mide contra el **fin planificado** de la toma activa.
 - **Locaciones**: mapa Leaflet + OpenStreetMap con los puntos del día y lista con dirección,
   hora y centro médico cercano. Foto del comportamiento:
+  - **Horas**: la productora se muestra sin hora. Cada locación muestra su primer horario RTS
+    (`escenas.hora`, campo «Horario Escena RTS» del panel, normalizado) según el orden de las
+    escenas, precedido por el indicador **Ready to shoot**, que se abrevia a **RTS** cuando la
+    lista o el detalle son angostos. Si ninguna escena de la locación tiene hora, no se muestra
+    hora ni indicador.
   - **Qué locaciones aparecen**: solo las enlazadas al llamado en la tabla `escenas`
     (`escenas.locacion_id`), sin repetir y numeradas en orden de escenas. Una locación que solo
     figura en el PDR (`shotlist.locacion_id`) no se incluye en esta sección.
