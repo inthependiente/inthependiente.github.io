@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LlamadoData } from '../types';
-import { buildIcs, construirEvento } from './calendar';
+import {
+  buildIcs,
+  calendarioAgregado,
+  construirEvento,
+  marcarCalendarioAgregado,
+} from './calendar';
 
 (globalThis as any).window = { location: { href: 'https://app.test/movil/' } };
 
@@ -86,5 +91,38 @@ test('el link del evento incluye la identidad pública y no la credencial person
   } finally {
     if (original === undefined) delete (globalThis as any).window;
     else (globalThis as any).window = original;
+  }
+});
+
+test('la marca de calendario persiste por identidad y solo oculta la revisión coincidente', () => {
+  const almacen = new Map<string, string>();
+  const original = (globalThis as any).localStorage;
+  (globalThis as any).localStorage = {
+    getItem: (clave: string) => almacen.get(clave) ?? null,
+    setItem: (clave: string, valor: string) => void almacen.set(clave, valor),
+    removeItem: (clave: string) => void almacen.delete(clave),
+  };
+
+  try {
+    assert.equal(calendarioAgregado('ABCDEFGHJK', 17), false);
+    assert.equal(calendarioAgregado(null, 17), false);
+
+    marcarCalendarioAgregado('ABCDEFGHJK', 17);
+
+    assert.equal(calendarioAgregado('ABCDEFGHJK', 17), true);
+    assert.equal(calendarioAgregado('ABCDEFGHJK', 18), false);
+    assert.equal(calendarioAgregado('ZZZZZZZZZZ', 17), false);
+    assert.equal(calendarioAgregado(null, 17), false);
+
+    // Una nueva revisión vuelve a mostrar el botón; al añadirla se oculta de nuevo.
+    marcarCalendarioAgregado('ABCDEFGHJK', 19);
+    assert.equal(calendarioAgregado('ABCDEFGHJK', 17), false);
+    assert.equal(calendarioAgregado('ABCDEFGHJK', 19), true);
+
+    // Una limpieza general cambia la identidad: la marca vieja no aplica.
+    assert.equal(calendarioAgregado('NUEVAID234', 19), false);
+  } finally {
+    if (original === undefined) delete (globalThis as any).localStorage;
+    else (globalThis as any).localStorage = original;
   }
 });

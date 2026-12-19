@@ -498,6 +498,13 @@ modo lectura y el botón Confirmar avisa que la confirmación aún no está habi
   `llamados.revision`, un contador global que nunca se reinicia y que sube con cada edición:
   así una invitación nueva actualiza el evento viejo que ya estaba agendado con ese id. El botón
   solo se habilita con datos frescos del servidor (no con el respaldo sin conexión).
+  Tras pulsar **Añadir a calendario** (o «Descargar .ics» del aviso en Android) el botón se oculta
+  y se muestra «Este llamado ya fue añadido a tu calendario». La marca se guarda en
+  `localStorage` por identidad pública y revisión (`llamadoapp:movil:calendario:v1:<identidad>`):
+  sigue oculta mientras la revisión actual coincida y vuelve a aparecer si el llamado cambió de
+  revisión (o de identidad tras una limpieza). Se oculta siempre tras el intento, aunque el
+  usuario cancele en Google Calendar o no abra el `.ics`; no se puede detectar desde la web si el
+  evento llegó a guardarse, y la marca es solo por dispositivo/navegador.
 - **Caché**: con conexión la app siempre pide al servidor y no pinta la caché primero. La última
   copia del llamado (incluido crew y talento) se guarda en el dispositivo bajo la identidad
   pública (`llamadoapp:movil:llamado:v6:<identidad>`), nunca bajo el id numérico; la versión v6

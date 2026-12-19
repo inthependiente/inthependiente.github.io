@@ -24,7 +24,13 @@ import type { Acceso } from '../data/useAcceso';
 import { useClima } from '../data/useClima';
 import type { Clima } from '../lib/weather';
 import type { CrewLlamado, Llamado, LlamadoData } from '../types';
-import { agregarACalendario, construirEvento, downloadIcs } from '../lib/calendar';
+import {
+  agregarACalendario,
+  calendarioAgregado,
+  construirEvento,
+  downloadIcs,
+  marcarCalendarioAgregado,
+} from '../lib/calendar';
 import { colorSeguro, estiloBloqueCampana } from '../lib/color';
 import { formatFechaHoraDeIso, formatFechaLarga, iniciales, normalizarHora, slug } from '../lib/format';
 import { horaCliente, horaPersonalizada } from '../lib/personalizado';
@@ -63,6 +69,8 @@ export default function LlamadoScreen({
 
   const [selectorAbierto, setSelectorAbierto] = useState(false);
   const [avisoCalendario, setAvisoCalendario] = useState<AvisoCalendario | null>(null);
+  // Fuerza recalcular la marca local tras pulsar el botón de calendario.
+  const [versionCalendario, setVersionCalendario] = useState(0);
 
   const evento = useMemo(() => (data ? construirEvento(data) : null), [data]);
 
@@ -73,6 +81,19 @@ export default function LlamadoScreen({
   }, [avisoCalendario]);
 
   const { llamado } = data;
+
+  // El botón se oculta mientras la revisión actual coincida con la que este
+  // dispositivo ya añadió al calendario. Si el llamado cambia (nueva revisión
+  // o nueva identidad tras una limpieza), vuelve a mostrarse.
+  const calendarioOculto = useMemo(
+    () => calendarioAgregado(llamado.identidad, llamado.revision),
+    [llamado.identidad, llamado.revision, versionCalendario],
+  );
+
+  const registrarCalendario = () => {
+    marcarCalendarioAgregado(llamado.identidad, llamado.revision);
+    setVersionCalendario((valor) => valor + 1);
+  };
 
   // El link personal usa la hora de la persona identificada; el de cliente, el
   // `horario_loc` del primer contacto de cliente_agencia. El general no personaliza.
@@ -109,6 +130,7 @@ export default function LlamadoScreen({
     // El UID conserva la ranura `llamado-<id>` que el calendario ya conoce;
     // SEQUENCE (llamado.revision) hace que reemplace el evento anterior.
     downloadIcs(evento, `llamado-${llamado.id}@llamadoapp`, nombreArchivo(llamado));
+    registrarCalendario();
     setAvisoCalendario({
       texto: 'Descargamos el archivo .ics: ábrelo para añadirlo a tu calendario.',
       conDescarga: false,
@@ -122,6 +144,9 @@ export default function LlamadoScreen({
       `llamado-${llamado.id}@llamadoapp`,
       nombreArchivo(llamado),
     );
+    // Siempre se oculta tras el intento, aunque el usuario cancele o no abra el
+    // archivo descargado: la decisión es no volver a ofrecerlo en esta revisión.
+    registrarCalendario();
 
     if (destino === 'google') {
       setAvisoCalendario({
@@ -200,6 +225,7 @@ export default function LlamadoScreen({
                 error={confirmacion.error}
                 online={online}
                 calendarioDisponible={Boolean(evento) && datosFrescos}
+                calendarioOculto={calendarioOculto}
                 avisoCalendario={avisoCalendario}
                 onDescargarIcs={descargarIcs}
                 onPrincipal={accionPrincipal}
@@ -480,6 +506,7 @@ function BarraConfirmacion({
   error,
   online,
   calendarioDisponible,
+  calendarioOculto,
   avisoCalendario,
   onDescargarIcs,
   onPrincipal,
@@ -489,6 +516,8 @@ function BarraConfirmacion({
   error: string | null;
   online: boolean;
   calendarioDisponible: boolean;
+  /** Este dispositivo ya añadió/descargó el evento de la revisión actual. */
+  calendarioOculto: boolean;
   avisoCalendario: AvisoCalendario | null;
   onDescargarIcs: () => void;
   onPrincipal: () => void;
@@ -503,20 +532,28 @@ function BarraConfirmacion({
             {persona?.nombre && <span className="text-content-muted"> · {persona.nombre}</span>}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary btn-lg btn-block h-11"
-          onClick={onPrincipal}
-          disabled={!calendarioDisponible}
-          title={
-            calendarioDisponible
-              ? undefined
-              : 'Necesitamos conexión para actualizar el llamado antes de añadirlo al calendario.'
-          }
-        >
-          <CalendarPlus className="h-4 w-4" />
-          Añadir a calendario
-        </button>
+        {!calendarioOculto && (
+          <button
+            type="button"
+            className="btn btn-primary btn-lg btn-block h-11"
+            onClick={onPrincipal}
+            disabled={!calendarioDisponible}
+            title={
+              calendarioDisponible
+                ? undefined
+                : 'Necesitamos conexión para actualizar el llamado antes de añadirlo al calendario.'
+            }
+          >
+            <CalendarPlus className="h-4 w-4" />
+            Añadir a calendario
+          </button>
+        )}
+        {calendarioOculto && (
+          <p className="flex items-center gap-1.5 text-[11px] leading-relaxed text-content-muted">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+            <span>Este llamado ya fue añadido a tu calendario.</span>
+          </p>
+        )}
         {avisoCalendario && (
           <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-content-muted" role="status">
             <Info className="mt-px h-3 w-3 shrink-0" />

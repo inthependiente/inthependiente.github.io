@@ -4,6 +4,7 @@ import { buildTimeline } from './pdr';
 import { escaparValor, plegarLinea } from './texto';
 import { publicLink } from './params';
 import { navegadorIOS, plataformaActual, type NavegadorIOS, type Plataforma } from './plataforma';
+import { readJson, writeJson } from './storage';
 
 export interface CalendarEvent {
   summary: string;
@@ -13,6 +14,51 @@ export interface CalendarEvent {
   end: Date;
   /** Revisión del evento (SEQUENCE). Debe crecer para que el calendario reemplace el anterior. */
   sequence: number;
+}
+
+/** Marca local de que el evento de esta revisión ya se añadió/descargó en este dispositivo. */
+export interface MarcaCalendario {
+  revision: number;
+  guardadoEn: number;
+}
+
+export const normalizarRevision = (valor: number | null | undefined): number =>
+  Math.max(0, Math.trunc(Number(valor ?? 0)) || 0);
+
+/** La marca se guarda por identidad pública del llamado, nunca por su id numérico. */
+export const claveCalendarioAgregado = (identidad: string) =>
+  `llamadoapp:movil:calendario:v1:${identidad}`;
+
+export function leerMarcaCalendario(identidad: string | null | undefined): MarcaCalendario | null {
+  if (!identidad) return null;
+  const valor = readJson<MarcaCalendario>(claveCalendarioAgregado(identidad));
+  if (!valor || typeof valor !== 'object') return null;
+  const revision = Number(valor.revision);
+  if (!Number.isFinite(revision)) return null;
+  return {
+    revision: normalizarRevision(revision),
+    guardadoEn: typeof valor.guardadoEn === 'number' ? valor.guardadoEn : 0,
+  };
+}
+
+/** True mientras el evento de la revisión actual ya fue entregado al calendario. */
+export function calendarioAgregado(
+  identidad: string | null | undefined,
+  revision: number | null | undefined,
+): boolean {
+  const marca = leerMarcaCalendario(identidad);
+  return Boolean(marca && marca.revision === normalizarRevision(revision));
+}
+
+export function marcarCalendarioAgregado(
+  identidad: string | null | undefined,
+  revision: number | null | undefined,
+): void {
+  if (!identidad) return;
+  writeJson(claveCalendarioAgregado(identidad), {
+    revision: normalizarRevision(revision),
+    guardadoEn: Date.now(),
+  } satisfies MarcaCalendario);
 }
 
 /** Arma el evento del día: hora de llamado → cierre del Plan de Rodaje. */
@@ -50,7 +96,7 @@ export function construirEvento(data: LlamadoData): CalendarEvent | null {
     description: detalles.join('\n'),
     start: inicio,
     end: fin,
-    sequence: Math.max(0, Math.trunc(Number(llamado.revision ?? 0)) || 0),
+    sequence: normalizarRevision(llamado.revision),
   };
 }
 
@@ -104,7 +150,7 @@ export function buildIcs(evento: CalendarEvent, uid: string): string {
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${fechaUtc(new Date())}`,
-    `SEQUENCE:${Math.max(0, Math.trunc(Number(evento.sequence ?? 0)) || 0)}`,
+    `SEQUENCE:${normalizarRevision(evento.sequence)}`,
     `DTSTART:${fechaLocal(evento.start)}`,
     `DTEND:${fechaLocal(evento.end)}`,
     plegarLinea(`SUMMARY:${escaparValor(evento.summary)}`),
